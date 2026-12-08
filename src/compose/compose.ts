@@ -6,6 +6,7 @@
 
 import type { App } from "obsidian";
 import type { HomeCardsSettings, SectionConfig } from "../settings/schema";
+import { cardImageOf, sectionCardDesign } from "../settings/normalize";
 import { buildCard, type CardContext, type CardItem, type DekSource } from "./card";
 import { rankSection, type Ranked } from "./rank";
 import type { ActivityFacts } from "./activity";
@@ -134,14 +135,16 @@ export async function composePage(
 
   const composed = await Promise.all(
     ranked.map(async ({ cfg, picked, claimed }, i) => {
+      const design = sectionCardDesign(cfg, settings);
       const ctx: CardContext = {
         settings,
         cacheOf: (f) => vault.cacheOf(f),
         now,
         metaKey: cfg.sortKey || cfg.propertyKey || "date",
-        fields: cfg.fields,
-        image: cfg.image,
-        imageUrl: (f, cache) => vault.imageUrl(f, cache, settings.imageProperties),
+        fields: design.propertiesShown,
+        design,
+        image: cardImageOf(design),
+        imageUrl: (f, cache) => vault.imageUrl(f, cache, settings.imageProperties, design.picture === "automatic"),
         icons,
         deks,
       };

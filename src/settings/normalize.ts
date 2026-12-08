@@ -172,6 +172,17 @@ export function migrateSectionCardDesign(
   };
 }
 
+/** New or generated sections use the same defaults as sections read from older files. */
+export function sectionCardDesign(section: SectionConfig, settings: HomeCardsSettings): SectionCardDesign {
+  return section.card ?? migrateSectionCardDesign(section, settings);
+}
+
+/** The frame a design needs, independent of where its cards are displayed. */
+export function cardImageOf(design: SectionCardDesign): SectionConfig["image"] {
+  if (design.design === "row" || design.picture === "none") return "none";
+  return design.design === "summary" ? "thumbnail" : "cover";
+}
+
 /** Only the old default image search gains a new property. */
 export function migratePictureProperties(properties: string): string {
   return /^cover\s*,\s*image$/.test(properties.trim()) ? "cover, image, banner" : properties;

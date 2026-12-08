@@ -101,8 +101,8 @@ export class VaultSnapshot {
    * The resource URL of a note's card image, resolved as Obsidian resolves
    * a link written in that note; null when the link leads to no image.
    */
-  imageUrl(file: TFile, cache: CachedMetadata | null, properties: string): string | null {
-    return imageUrlFor(this.app, file, cache, properties);
+  imageUrl(file: TFile, cache: CachedMetadata | null, properties: string, includeEmbeds = true): string | null {
+    return imageUrlFor(this.app, file, cache, properties, includeEmbeds);
   }
 
   /** Inbound link totals per path; computed on first use. */
@@ -115,8 +115,10 @@ export class VaultSnapshot {
  * The resource URL of a note's card image, resolved as Obsidian resolves
  * a link written in that note; null when the link leads to no image.
  */
-export function imageUrlFor(app: App, file: TFile, cache: CachedMetadata | null, properties: string): string | null {
-  const link = imageLinkFor(cache, properties);
+export function imageUrlFor(
+  app: App, file: TFile, cache: CachedMetadata | null, properties: string, includeEmbeds = true
+): string | null {
+  const link = imageLinkFor(cache, properties, includeEmbeds);
   if (!link) return null;
   const dest = app.metadataCache.getFirstLinkpathDest(link, file.path);
   return dest && IMAGE_FILE.test(dest.path) ? app.vault.getResourcePath(dest) : null;

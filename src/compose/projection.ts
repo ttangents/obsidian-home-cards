@@ -78,7 +78,7 @@ function asDate(value: unknown): Date | null {
 }
 
 /** One field as footer text; "" when it has nothing to show. */
-export function formatField(field: string, value: unknown, now: Date): string {
+export function formatField(field: string, value: unknown, now: Date, withLabel = true): string {
   if (isEmpty(value)) return "";
   const label = capitalized(fieldLabel(field));
   if (Array.isArray(value)) {
@@ -87,9 +87,9 @@ export function formatField(field: string, value: unknown, now: Date): string {
     return items.length > LIST_SHOWN ? `${shown} +${items.length - LIST_SHOWN}` : shown;
   }
   const date = asDate(value);
-  if (date) return `${label} ${relativeDay(date, now)}`;
-  if (typeof value === "number") return `${label} ${value}`;
-  if (typeof value === "boolean") return value ? label : "";
+  if (date) return withLabel ? `${label} ${relativeDay(date, now)}` : relativeDay(date, now);
+  if (typeof value === "number") return withLabel ? `${label} ${value}` : String(value);
+  if (typeof value === "boolean") return withLabel ? (value ? label : "") : (value ? "Yes" : "No");
   return displayText(value);
 }
 

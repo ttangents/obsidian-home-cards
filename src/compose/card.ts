@@ -4,9 +4,10 @@
  */
 
 import type { CachedMetadata, TFile } from "obsidian";
-import type { CardImage, HomeCardsSettings } from "../settings/schema";
+import type { CardImage, HomeCardsSettings, SectionCardDesign } from "../settings/schema";
 import type { CardField } from "./base-fields";
-import { projectFields } from "./projection";
+import { fieldLabel, fieldValue } from "./conditions";
+import { formatField, projectFields } from "./projection";
 import { tagsOf } from "./scope";
 import { cleanTitle } from "./text";
 import { firstValue, formatDate, frontmatterValue, parseDateLike } from "./values";
@@ -14,6 +15,11 @@ import { firstValue, formatDate, frontmatterValue, parseDateLike } from "./value
 export interface CardItem {
   file: TFile;
   title: string;
+  /** The named design and the information it can prioritize independently. */
+  design?: SectionCardDesign;
+  reason: string;
+  underTitle: string;
+  caption: string;
   /** The note's type property, verbatim; "" when it declares none. */
   rubric: string;
   /** Typify icon name for the type; "" when none applies. */
@@ -59,6 +65,7 @@ export interface CardContext {
   /** The section's footer fields; empty keeps the default footer. */
   fields: readonly string[];
   image: CardImage;
+  design?: SectionCardDesign;
   /** Finds a card's image; omitted where images are not offered. */
   imageUrl?: (file: TFile, cache: CachedMetadata | null) => string | null;
   /** Typify icons by lowercase type; empty when the feature is off. */
@@ -67,9 +74,8 @@ export interface CardContext {
   deks?: DekSource;
 }
 
-function footer(ctx: CardContext, file: TFile, cache: CachedMetadata | null, rubric: string, lead?: string): string {
+function footer(ctx: CardContext, file: TFile, cache: CachedMetadata | null, rubric: string): string {
   const bits: string[] = [];
-  if (lead) bits.push(lead);
   if (ctx.fields.length) {
     bits.push(...projectFields(file, cache, ctx.fields, ctx.now));
   } else {
@@ -95,22 +101,41 @@ export async function buildCard(ctx: CardContext, file: TFile, lead?: string): P
   const tags = settings.showTags
     ? [...new Set(tagsOf(cache).map((t) => t.trim()).filter(Boolean))].slice(0, settings.maxTags)
     : [];
-  const dek = ctx.deks ? await ctx.deks(file) : null;
-  const meta = footer(ctx, file, cache, rubric, lead);
+  const reason = lead ?? "";
+  const design = ctx.design;
+  const showsSummary = !design || (design.design !== "row" && design.summaryLines > 0);
+  const dek = !showsSummary ? "" : ctx.deks ? await ctx.deks(file) : null;
+  const caption = footer(ctx, file, cache, rubric);
+  const meta = [reason, caption].filter(Boolean).join(" · ");
+  const underTitle = design?.underTitle
+    ? formatField(design.underTitle, fieldValue(file, cache, design.underTitle), ctx.now, false)
+    : "";
+  const fields: CardField[] = [];
+  for (const key of design?.propertiesShown ?? []) {
+    const text = formatField(key, fieldValue(file, cache, key), ctx.now, false);
+    if (text) {
+      const label = fieldLabel(key);
+      fields.push({ name: label.charAt(0).toUpperCase() + label.slice(1), text, render: (el) => { el.textContent = text; } });
+    }
+  }
   const image = ctx.image !== "none" && ctx.imageUrl ? ctx.imageUrl(file, cache) : null;
 
   return {
     file,
     title: cleanTitle(file.basename, settings),
+    design,
+    reason,
+    underTitle,
+    caption,
     rubric,
     icon: ctx.icons.get(rubric.toLowerCase()) ?? "",
     tags,
     dek,
     meta,
-    fields: [],
+    fields,
     image,
     imageMode: image ? ctx.image : "none",
     imageSlot: ctx.imageUrl ? ctx.image : "none",
-    search: [file.basename, rubric, dek ?? "", meta, ...tags].join(" ").toLowerCase(),
+    search: [file.basename, rubric, dek ?? "", meta, underTitle, ...fields.map((field) => field.text), ...tags].join(" ").toLowerCase(),
   };
 }

@@ -52,9 +52,12 @@ To add a snippet, save a `.css` file in your vault's `.obsidian/snippets` folder
 | `--hc-summary-size` | Size of a card's opening sentence | `0.875em` |
 | `--hc-meta-size` | Size of tags and footers | the theme's `--font-ui-smaller` |
 | `--hc-meta-color` | Color of tags and footers | between the theme's muted and faint text |
+| `--hc-reason-color` | Color of the line that explains why a card appears | the theme's normal text color |
+| `--hc-poster-text` | Text color on a Poster with a picture | white |
 | **Images** | | |
 | `--hc-thumb-size` | Thumbnail width and height in the grid | two title lines |
-| `--hc-cover-ratio` | Cover shape, as an `aspect-ratio` value | `16 / 9` |
+| `--hc-cover-ratio` | Cover and Poster shape, as an `aspect-ratio` value | the card's Frame shape setting |
+| `--hc-poster-scrim` | Darkening color behind text on a Poster picture | black at 86% opacity |
 | **Focus** | | |
 | `--hc-focus-ring` | The ring around a card with keyboard focus | the theme's `--interactive-accent` |
 
@@ -90,6 +93,7 @@ Rows keep their own fixed proportions: in the rows layout, `--hc-thumb-size` and
 | Attribute | On | Values |
 | --- | --- | --- |
 | `data-view` | `.home-cards` | `grid`, `rows` |
+| `data-design` | `.hc-card` | `summary`, `cover`, `poster`, `row` |
 | `data-surface` | `.home-cards` | `flat`, `elevated`, `frosted` |
 | `data-pattern` | `.home-cards` | a pattern's id, or `custom` for your own image; absent on a plain background |
 | `data-page` | `.home-cards` | `home`, `page` for a page you made, `note` for a note's page |

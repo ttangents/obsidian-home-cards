@@ -26,11 +26,12 @@ import {
   type QueryController,
 } from "obsidian";
 import { baseFields } from "../compose/base-fields";
-import { basesFoldKey, basesOptionsMenu, toggleFold, viewOptions } from "../compose/bases-options";
+import { basesCardDesign, basesDesignMenu, basesFoldKey, toggleFold, viewOptions } from "../compose/bases-options";
 import { BatchLoader } from "../compose/batches";
 import { imageUrlFor } from "../compose/vault";
 import { buildCard, type CardContext, type CardItem } from "../compose/card";
 import type { DekCache } from "../compose/dek-cache";
+import { cardImageOf } from "../settings/normalize";
 import type { SettingsAccess } from "../settings/store";
 import { applyAppearance } from "./appearance";
 import { cardActions, type MarkActions } from "./actions";
@@ -127,6 +128,7 @@ class HomeCardsBasesView extends BasesView {
     const order = this.config.getOrder();
     const options = viewOptions(this.config);
     const pictures = options.imageProperty ?? settings.imageProperties;
+    const design = basesCardDesign(this.config, settings);
 
     // No dek source: deks stay null and fill in on scroll.
     const ctx: CardContext = {
@@ -135,8 +137,9 @@ class HomeCardsBasesView extends BasesView {
       now: new Date(),
       metaKey: "date",
       fields: [],
-      image: options.image,
-      imageUrl: (file, cache) => imageUrlFor(app, file, cache, pictures),
+      design,
+      image: cardImageOf(design),
+      imageUrl: (file, cache) => imageUrlFor(app, file, cache, pictures, design.picture === "automatic"),
       icons: await services.icons.for(settings),
     };
     // A newer render may have started while the icons loaded.
@@ -274,7 +277,7 @@ class HomeCardsBasesView extends BasesView {
     const root = this.root;
     root.empty();
     applyAppearance(root, settings, services.backgrounds);
-    root.dataset.view = options.layout;
+    root.dataset.view = design.design === "row" ? "rows" : "grid";
     // A standalone base already has Bases' New action in its toolbar.
     if (!place.toLowerCase().endsWith(".base")) this.renderBar(root);
     root.append(...Array.from(frame.childNodes));
@@ -342,6 +345,6 @@ export function registerBasesView(plugin: Plugin, services: BasesServices): bool
     name: "Home cards",
     icon: "layout-grid",
     factory: (controller, containerEl) => new HomeCardsBasesView(controller, containerEl, services, plugin.app),
-    options: basesOptionsMenu,
+    options: basesDesignMenu,
   });
 }

@@ -44,11 +44,12 @@ export function imageLink(raw: unknown): string | null {
 }
 
 /** The link to a note's card image, or null when it names none. */
-export function imageLinkFor(cache: CachedMetadata | null, properties: string): string | null {
+export function imageLinkFor(cache: CachedMetadata | null, properties: string, includeEmbeds = true): string | null {
   for (const key of splitList(properties)) {
     const link = imageLink(propertyValue(cache, key));
     if (link) return link;
   }
+  if (!includeEmbeds) return null;
   for (const embed of cache?.embeds ?? []) {
     const link = bare(embed.link);
     if (IMAGE_FILE.test(link) && !/^[a-z][a-z0-9+.-]*:/i.test(link)) return link;

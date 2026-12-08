@@ -10,7 +10,17 @@
  */
 
 import type { BasesAllOptions, BasesViewConfig } from "obsidian";
-import type { CardImage } from "../settings/schema";
+import { migrateSectionCardDesign } from "../settings/normalize";
+import {
+  CARD_DESIGNS,
+  CARD_PICTURE_FITS,
+  CARD_PICTURE_SHAPES,
+  isChoice,
+  PICTURE_SOURCES,
+  type CardImage,
+  type HomeCardsSettings,
+  type SectionCardDesign,
+} from "../settings/schema";
 
 export const BASES_LAYOUTS = [
   { id: "grid", label: "Grid" },
@@ -76,6 +86,44 @@ export function basesOptionsMenu(config: OptionsSource): BasesAllOptions[] {
       filter: (id) => id.startsWith("note."),
       shouldHide: () => viewOptions(config).image === "none",
     },
+  ];
+}
+
+/** The named design chosen in Bases, or the design implied by its older options. */
+export function basesCardDesign(config: OptionsSource, settings: HomeCardsSettings): SectionCardDesign {
+  const { layout, image } = viewOptions(config);
+  const old = migrateSectionCardDesign({ image, fields: [] }, settings);
+  const design = config.get("design");
+  if (!isChoice(CARD_DESIGNS, design)) return layout === "rows" ? { ...old, design: "row" } : old;
+  return {
+    ...old,
+    design,
+    picture: pick(PICTURE_SOURCES, config.get("pictureSource"), "automatic"),
+    pictureFit: pick(CARD_PICTURE_FITS, config.get("pictureFit"), old.pictureFit),
+    pictureShape: pick(CARD_PICTURE_SHAPES, config.get("pictureShape"), old.pictureShape),
+  };
+}
+
+/** The current menu keeps the earlier controls available for an existing view's design. */
+export function basesDesignMenu(config: OptionsSource): BasesAllOptions[] {
+  const [layout, picture, property] = basesOptionsMenu(config);
+  const design = () => {
+    const key = config.get("design");
+    return isChoice(CARD_DESIGNS, key) ? key : null;
+  };
+  const showsPicture = () => design() !== "row" && config.get("pictureSource") !== "none";
+  return [
+    { type: "dropdown", key: "design", displayName: "Card design", default: "",
+      options: { "": "From earlier options", ...labels(CARD_DESIGNS) } },
+    { ...layout, shouldHide: () => design() !== null },
+    { ...picture, shouldHide: () => design() !== null },
+    { type: "dropdown", key: "pictureSource", displayName: "Picture", default: "automatic",
+      options: labels(PICTURE_SOURCES), shouldHide: () => design() === null || design() === "row" },
+    { ...property, shouldHide: () => design() === null ? viewOptions(config).image === "none" : !showsPicture() },
+    { type: "dropdown", key: "pictureFit", displayName: "Picture fit", default: "crop",
+      options: labels(CARD_PICTURE_FITS), shouldHide: () => design() === null || !showsPicture() },
+    { type: "dropdown", key: "pictureShape", displayName: "Frame shape", default: "wide",
+      options: labels(CARD_PICTURE_SHAPES), shouldHide: () => !showsPicture() || (design() !== "cover" && design() !== "poster") },
   ];
 }
 

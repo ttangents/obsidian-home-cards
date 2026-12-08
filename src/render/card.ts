@@ -83,16 +83,16 @@ function renderMedia(head: HTMLElement, card: CardItem): void {
     return el;
   };
   if (!card.image) {
-    head.prepend(tile());
+    head.append(tile());
     return;
   }
   const img = renderImage(head, card.image, () => img.replaceWith(tile()));
   img.addClass("hc-thumb");
-  head.prepend(img);
+  head.append(img);
 }
 
 function renderGlyph(head: HTMLElement, card: CardItem): HTMLElement {
-  const glyph = head.createSpan({ cls: "hc-glyph" });
+  const glyph = head.createSpan({ cls: "hc-glyph", attr: { "aria-hidden": "true" } });
   if (card.icon) {
     setIcon(glyph, card.icon);
     // setIcon is silent on an unknown name; confirm it drew something.
@@ -162,6 +162,65 @@ export function settleDek(el: HTMLElement, dek: string): void {
   el.setText(dek || NO_DEK);
 }
 
+/** Draw the same card content in a view or a section editor preview. */
+export function renderCardPreview(parent: HTMLElement, card: CardItem, opts: CardOptions): HTMLElement {
+  const design = card.design?.design ?? "summary";
+  const el = parent.createEl("article", { cls: "hc-card hc-designed" });
+  el.dataset.design = design;
+  if (card.design) {
+    el.dataset.pictureFit = card.design.pictureFit;
+    el.dataset.pictureShape = card.design.pictureShape;
+    el.style.setProperty("--_hc-dek-lines", String(card.design.summaryLines));
+  }
+  const copy = el.createDiv({ cls: "hc-design-copy" });
+  const head = copy.createDiv({ cls: "hc-card-head" });
+  head.createEl("h3", { cls: "hc-title", text: card.title });
+  if (card.reason) copy.createEl("p", { cls: "hc-design-reason", text: card.reason });
+  else if (card.caption) copy.createEl("p", { cls: "hc-design-reason hc-row-caption", text: card.caption });
+
+  const picture = card.imageSlot !== "none";
+  if (design === "summary" && picture) {
+    el.addClass("has-thumb");
+    renderMedia(copy, card);
+  } else if (design === "summary" && !card.design && opts.showGlyph) {
+    el.addClass("has-glyph");
+    renderGlyph(head, card);
+  }
+  if (design === "cover" || design === "poster") renderCover(el, card);
+
+  const showsSummary = card.design ? card.design.summaryLines > 0 : opts.showDeks;
+  if (design === "row") return el;
+  if (design === "poster") {
+    if (!card.reason) {
+      const extra = card.underTitle || card.fields[0]?.text || card.caption;
+      if (extra) copy.createEl("p", { cls: "hc-design-reason hc-poster-detail", text: extra });
+      else if (showsSummary && card.dek !== "") renderDek(copy, card);
+    }
+    return el;
+  }
+
+  if (card.underTitle) copy.createEl("p", { cls: "hc-under-title", text: card.underTitle });
+  if (card.fields.length) {
+    el.addClass("has-fields");
+    renderFields(copy, card.fields);
+  }
+  else if (card.caption) copy.createEl("footer", { cls: "hc-foot", text: card.caption });
+  renderPills(copy, card, opts);
+  if (showsSummary) renderDek(copy, card);
+  return el;
+}
+
+/** A missing or failed picture falls back to a text card. */
+function renderCover(el: HTMLElement, card: CardItem): void {
+  if (!card.image) return;
+  el.addClass("has-cover");
+  const cover = el.createDiv({ cls: "hc-cover" });
+  renderImage(cover, card.image, () => {
+    cover.remove();
+    el.removeClass("has-cover");
+  });
+}
+
 function renderCard(
   parent: HTMLElement,
   card: CardItem,
@@ -170,43 +229,11 @@ function renderCard(
   context: CardMenuContext,
   dragFrom: string | null
 ): HTMLElement {
-  const el = parent.createEl("article", { cls: "hc-card" });
-  // Every card in a section that shows images has media beside its title:
-  // the grid shows it for thumbnails, and the rows layout for covers too,
-  // since a cover would break the list into tiles. Without media, the
-  // glyph setting decides.
-  const media = card.imageSlot !== "none";
-  el.toggleClass("has-media", media);
-  el.toggleClass("has-thumb", card.imageSlot === "thumbnail");
-  el.toggleClass("has-glyph", !media && opts.showGlyph);
+  const el = renderCardPreview(parent, card, opts);
   el.dataset.search = card.search;
   el.dataset.hcPath = card.file.path;
   el.tabIndex = 0;
-
-  if (card.image && card.imageMode === "cover") {
-    el.addClass("has-cover");
-    const cover = el.createDiv({ cls: "hc-cover" });
-    renderImage(cover, card.image, () => {
-      cover.remove();
-      el.removeClass("has-cover");
-    });
-  }
-  // One flat head: media or glyph, title, pills. Each layout places them
-  // on its own grid or line (40-cards.css, 70-rows.css).
-  const head = el.createDiv({ cls: "hc-card-head" });
-  head.createEl("h3", { cls: "hc-title", text: card.title });
-  renderPills(head, card, opts);
-  if (media) renderMedia(head, card);
-  else if (opts.showGlyph) head.prepend(renderGlyph(head, card));
-
-  if (opts.showDeks) renderDek(el, card);
-  // A card known to have no sentence; the rows layout sizes its image to one line.
-  el.toggleClass("no-dek", !opts.showDeks || card.dek === "");
-  if (card.fields.length) {
-    el.addClass("has-fields");
-    renderFields(el, card.fields);
-  }
-  else if (card.meta) el.createEl("footer", { cls: "hc-foot", text: card.meta });
+  el.setAttr("aria-label", [card.title, card.reason || card.caption].filter(Boolean).join(". "));
 
   const go = (evt: MouseEvent | KeyboardEvent) => actions.open(card.file, paneFor(evt));
   el.addEventListener("click", go);

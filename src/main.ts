@@ -135,6 +135,7 @@ export default class HomeCardsPlugin extends Plugin {
     app: this.app,
     store: this.store,
     relateStatus: () => this.relate.status,
+    getDek: (file) => this.dekCache.get(this.app, file, this.store.settings),
   };
 
   private readonly pages = new PageService(this.editor);

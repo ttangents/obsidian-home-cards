@@ -10,12 +10,19 @@
  * it is open, settings that sync brings wait (see SettingsStore.hold).
  */
 
-import { Modal, Setting, type App } from "obsidian";
+import { Modal, Setting, type App, type DropdownComponent, type TFile } from "obsidian";
+import { buildCard, type DekSource } from "../compose/card";
 import { RELATE_INCOMPATIBLE, type RelateStatus } from "../compose/relate";
-import { discoverPropertyTypes } from "../compose/vault";
+import { discoverPropertyTypes, imageUrlFor } from "../compose/vault";
+import { renderCardPreview } from "../render/card";
+import { cardImageOf, sectionCardDesign } from "../settings/normalize";
+import { isVaultNote } from "../vault-note";
 import {
   autoTitle,
-  CARD_IMAGES,
+  CARD_DESIGNS,
+  CARD_PICTURE_FITS,
+  CARD_PICTURE_SHAPES,
+  PICTURE_SOURCES,
   FILE_FIELDS,
   isChoice,
   isGenerated,
@@ -24,6 +31,7 @@ import {
   LIMITS,
   SECTION_KINDS,
   sectionTitle,
+  type SectionCardDesign,
   type SectionConfig,
   type SectionKind,
   type ValueType,
@@ -48,6 +56,8 @@ type TextKey = "propertyValue" | "tag" | "filterTags" | "filterProps" | "filterF
 export interface EditorContext {
   app: App;
   store: SettingsAccess;
+  /** Reads the preview note using the same bounded cache as the page. */
+  getDek: DekSource;
   /** Whether Relate runs, and whether Home Cards can use it. */
   relateStatus(): RelateStatus;
 }
@@ -56,6 +66,8 @@ export class SectionModal extends Modal {
   /** Frontmatter keys and their types, gathered once per opening: the walk is vault-wide. */
   private types: ReadonlyMap<string, ValueType> = new Map();
   private properties: readonly string[] = [];
+  private previewFile: TFile | null = null;
+  private previewEpoch = 0;
   /** Lets a reload from sync proceed once the modal closes; see SettingsStore.hold. */
   private release: (() => void) | null = null;
 
@@ -71,11 +83,14 @@ export class SectionModal extends Modal {
     this.release = this.context.store.hold();
     this.types = discoverPropertyTypes(this.app);
     this.properties = [...this.types.keys()];
+    const active = this.app.workspace.getActiveFile();
+    this.previewFile = isVaultNote(this.app, active) ? active : (this.app.vault.getMarkdownFiles()[0] ?? null);
     this.modalEl.addClass("hc-section-modal");
     this.draw();
   }
 
   onClose(): void {
+    this.previewEpoch++;
     this.contentEl.empty();
     this.onDone();
     this.release?.();
@@ -230,36 +245,138 @@ export class SectionModal extends Modal {
       .setHeading();
     renderConditionList(contentEl, cfg.conditions, this.types, () => this.context.store.touch(), () => this.draw());
 
-    new Setting(contentEl).setName("Card display").setHeading();
-    const fieldsRow = row("Fields", "Shown in each card's footer, in this order. Leave all empty for the page's usual footer.");
-    for (let i = 0; i < LIMITS.fields.max; i++) {
-      fieldsRow.addDropdown((d) => {
-        d.addOption("", "None");
-        for (const f of FILE_FIELDS) d.addOption(f.id, f.label);
-        this.propertyOptions(d, cfg.fields[i] ?? "");
-        d.setValue(cfg.fields[i] ?? "").onChange((v) => {
-          const next = [...cfg.fields];
-          next[i] = v;
-          cfg.fields = next.filter((f, at) => f && next.indexOf(f) === at);
-          redraw();
-        });
-      });
-    }
-    row("Image", "From the image properties in Settings, or else the note's first embedded image.").addDropdown((d) =>
-      addChoices(d, CARD_IMAGES)
-        .setValue(cfg.image)
-        .onChange((v) => {
-          if (!isChoice(CARD_IMAGES, v)) return;
-          cfg.image = v;
-          this.context.store.touch();
-        })
-    );
+    this.drawCardDesign(contentEl);
 
     new Setting(contentEl).setName("Advanced").setHeading();
     cssClassSetting(contentEl, "section", cfg.cssClass, (value) => {
       cfg.cssClass = value;
       this.context.store.touch();
     });
+  }
+
+  /** Edit the named design without replacing the rest of the section editor. */
+  private drawCardDesign(parent: HTMLElement): void {
+    const settings = this.context.store.settings;
+    const existing = sectionCardDesign(this.cfg, settings);
+    const design: SectionCardDesign = { ...existing, propertiesShown: [...existing.propertiesShown] };
+    const choice = new Setting(parent).setName("Card design");
+    const preview = parent.createDiv({ cls: "home-cards hc-card-preview", attr: {
+      "data-surface": settings.cardSurface, "data-view": "grid", role: "region", "aria-label": "Live card preview",
+    } });
+    const details = parent.createEl("details");
+    details.createEl("summary", { text: "Details" });
+    const picture = new Setting(details).setName("Picture");
+    const fit = new Setting(details).setName("Picture fit");
+    const shape = new Setting(details).setName("Frame shape");
+    const byline = new Setting(details).setName("Under the title");
+    const fields = new Setting(details).setName("Properties shown").setDesc("In the order shown on the card.");
+    const lines = new Setting(details).setName("Summary lines");
+
+    const show = (setting: Setting, visible: boolean) => { setting.settingEl.hidden = !visible; };
+    for (const item of [picture, fit, shape, byline, fields, lines]) item.settingEl.addClass("hc-card-editor-detail");
+    const update = () => {
+      const row = design.design === "row";
+      const detailed = design.design === "summary" || design.design === "cover";
+      details.hidden = row;
+      show(fit, design.picture !== "none");
+      show(shape, design.picture !== "none" && design.design !== "summary");
+      show(fields, detailed || design.design === "poster");
+      show(lines, detailed || design.design === "poster");
+      void this.drawCardPreview(preview, design);
+    };
+    const change = () => {
+      this.cfg.card = design;
+      this.context.store.touch();
+      update();
+    };
+    const selectProperty = (key: string, write: (value: string) => void) =>
+      (dropdown: DropdownComponent) => {
+        dropdown.addOption("", "None");
+        for (const field of FILE_FIELDS) dropdown.addOption(field.id, field.label);
+        this.propertyOptions(dropdown, key);
+        dropdown.setValue(key).onChange(write);
+      };
+    choice.addDropdown((d) => addChoices(d, CARD_DESIGNS).setValue(design.design).onChange((value) => {
+      if (!isChoice(CARD_DESIGNS, value)) return;
+      design.design = value;
+      change();
+    }));
+    picture.addDropdown((d) => addChoices(d, PICTURE_SOURCES).setValue(design.picture).onChange((value) => {
+      if (!isChoice(PICTURE_SOURCES, value)) return;
+      design.picture = value;
+      change();
+    }));
+    fit.addDropdown((d) => addChoices(d, CARD_PICTURE_FITS).setValue(design.pictureFit).onChange((value) => {
+      if (!isChoice(CARD_PICTURE_FITS, value)) return;
+      design.pictureFit = value;
+      change();
+    }));
+    shape.addDropdown((d) => addChoices(d, CARD_PICTURE_SHAPES).setValue(design.pictureShape).onChange((value) => {
+      if (!isChoice(CARD_PICTURE_SHAPES, value)) return;
+      design.pictureShape = value;
+      change();
+    }));
+    byline.addDropdown(selectProperty(design.underTitle, (value) => {
+      design.underTitle = value;
+      change();
+    }));
+    const fieldControls: DropdownComponent[] = [];
+    for (let i = 0; i < LIMITS.fields.max; i++) {
+      fields.addDropdown((dropdown) => {
+        fieldControls.push(dropdown);
+        selectProperty(design.propertiesShown[i] ?? "", (value) => {
+          const next = [...design.propertiesShown];
+          next[i] = value;
+          design.propertiesShown = next.filter((key, index) => key && next.indexOf(key) === index);
+          fieldControls.forEach((control, index) => {
+            const key = design.propertiesShown[index] ?? "";
+            if (key && !Array.from(control.selectEl.options).some((option) => option.value === key)) {
+              control.addOption(key, `${key} (not in vault)`);
+            }
+            control.setValue(key);
+          });
+          change();
+        })(dropdown);
+      });
+    }
+    lines.addDropdown((d) => {
+      d.addOption("0", "None");
+      for (let i = 1; i <= LIMITS.dekLines.max; i++) d.addOption(String(i), String(i));
+      d.setValue(String(design.summaryLines)).onChange((value) => {
+        design.summaryLines = Number(value);
+        change();
+      });
+    });
+    update();
+  }
+
+  private async drawCardPreview(parent: HTMLElement, design: SectionCardDesign): Promise<void> {
+    const file = this.previewFile;
+    const epoch = ++this.previewEpoch;
+    if (!file || !isVaultNote(this.app, file)) {
+      parent.setText("Add a note to see a preview.");
+      return;
+    }
+    const settings = this.context.store.settings;
+    try {
+      const card = await buildCard({
+        settings,
+        cacheOf: (note) => this.app.metadataCache.getFileCache(note),
+        now: new Date(),
+        metaKey: this.cfg.sortKey || this.cfg.propertyKey || "date",
+        fields: design.propertiesShown,
+        design: { ...design, propertiesShown: [...design.propertiesShown] },
+        image: cardImageOf(design),
+        imageUrl: (note, cache) => imageUrlFor(this.app, note, cache, settings.imageProperties, design.picture === "automatic"),
+        icons: new Map(),
+        deks: this.context.getDek,
+      }, file);
+      if (epoch !== this.previewEpoch || !parent.isConnected) return;
+      parent.empty();
+      renderCardPreview(parent, card, settings);
+    } catch {
+      if (epoch === this.previewEpoch && parent.isConnected) parent.setText("Could not read the preview note.");
+    }
   }
 
   /** Every vault property, plus a stored key the vault no longer uses. */

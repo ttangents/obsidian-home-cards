@@ -219,7 +219,10 @@ export function renderCardPreview(parent: HTMLElement, card: CardItem, opts: Car
   if (picture && (design === "cover" || design === "poster")) renderCover(el, card, design, opts);
 
   const showsSummary = card.design ? card.design.summaryLines > 0 : opts.showDeks;
-  if (design === "row") return el;
+  if (design === "row") {
+    drawCardFields(el, copy, card.fields);
+    return el;
+  }
   if (design === "poster") {
     if (!card.reason) {
       const extra = card.underTitle || card.fields[0]?.text || card.caption;
@@ -230,14 +233,19 @@ export function renderCardPreview(parent: HTMLElement, card: CardItem, opts: Car
   }
 
   if (card.underTitle) copy.createEl("p", { cls: "hc-under-title", text: card.underTitle });
-  if (card.fields.length) {
-    el.addClass("has-fields");
-    renderFields(copy, card.fields);
+  if (!drawCardFields(el, copy, card.fields) && card.caption) {
+    copy.createEl("footer", { cls: "hc-foot", text: card.caption });
   }
-  else if (card.caption) copy.createEl("footer", { cls: "hc-foot", text: card.caption });
   renderPills(copy, card, opts);
   if (showsSummary) renderDek(copy, card);
   return el;
+}
+
+function drawCardFields(card: HTMLElement, copy: HTMLElement, fields: readonly CardField[]): boolean {
+  if (!fields.length) return false;
+  card.addClass("has-fields");
+  renderFields(copy, fields);
+  return true;
 }
 
 /** Poster can fall back to text. Cover keeps a stand-in only where there are multiple columns. */

@@ -121,6 +121,7 @@
 }
 :is(.home-cards .hc-designed[data-design="row"], .home-cards[data-view="rows"] .hc-designed) .hc-card-head {
   display: block;
+  grid-area: auto;
   min-inline-size: 0;
 }
 :is(.home-cards .hc-designed[data-design="row"], .home-cards[data-view="rows"] .hc-designed) .hc-title {
@@ -137,10 +138,24 @@
 }
 .hc-designed[data-design="poster"] .hc-dek.is-empty { display: none; }
 
+/* Bases rows keep the selected properties in a shared column. */
+.home-cards.hc-in-bases[data-view="rows"] .hc-designed .hc-design-copy {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+.home-cards.hc-in-bases[data-view="rows"] .hc-designed .hc-fields {
+  grid-area: auto;
+  grid-column: 2;
+  display: flex;
+  justify-content: start;
+}
+.home-cards.hc-in-bases[data-view="rows"] .hc-designed.has-fields .hc-row-caption { display: none; }
+
 @container (max-width: 540px) {
-  :is(.home-cards .hc-designed[data-design="row"], .home-cards[data-view="rows"] .hc-designed) .hc-design-copy {
+  :is(.home-cards .hc-designed[data-design="row"], .home-cards[data-view="rows"] .hc-designed) .hc-design-copy,
+  .home-cards.hc-in-bases[data-view="rows"] .hc-designed .hc-design-copy {
     grid-template-columns: minmax(0, 1fr);
   }
+  .home-cards.hc-in-bases[data-view="rows"] .hc-designed .hc-fields { grid-column: 1; }
 }
 
 .hc-section-modal .hc-card-editor-detail[hidden] { display: none; }

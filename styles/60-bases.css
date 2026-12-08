@@ -11,7 +11,19 @@
   padding: var(--size-4-2);
 }
 .home-cards.hc-in-bases .hc-section { margin-top: var(--size-4-4); }
-.home-cards.hc-in-bases .hc-section:first-child { margin-top: 0; }
+.home-cards.hc-in-bases .hc-bases-bar + .hc-section { margin-top: 0; }
+
+/* Folded groups: the heading stays, its cards go. */
+.home-cards.hc-in-bases .hc-section.is-collapsed > :not(.hc-section-head) { display: none; }
+.home-cards.hc-in-bases .hc-section.is-collapsed .hc-section-head { margin-bottom: 0; }
+
+/* New note: a quiet + at the top right, always visible. */
+.hc-bases-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--size-2-2);
+}
+.hc-bases-bar .hc-create { opacity: 1; }
 
 .hc-dek[data-hc-pending] {
   min-height: calc(var(--_hc-dek-lines) * var(--line-height-normal) * 1em);

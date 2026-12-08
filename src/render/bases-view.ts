@@ -5,11 +5,20 @@
  * this view draws the result as cards, one section per group. A query can
  * return any number of entries, so deks load lazily as cards approach the
  * viewport, through the plugin's shared dek cache.
+ *
+ * The view's own options (layout and picture) are offered in the view's
+ * options menu and only read here: opening a base never writes it. Folded
+ * groups are remembered on this device, in Obsidian's local storage.
  */
 
 import {
   BasesView,
+  FileView,
+  setIcon,
+  setTooltip,
   type App,
+  type BasesAllOptions,
+  type BasesViewConfig,
   type BasesEntry,
   type BasesPropertyId,
   type EventRef,
@@ -18,6 +27,8 @@ import {
   type QueryController,
 } from "obsidian";
 import { baseFields } from "../compose/base-fields";
+import { BASES_IMAGES, BASES_LAYOUTS, basesFoldKey, readBasesOptions, toggleFold, type BasesViewOptions } from "../compose/bases-options";
+import { imageUrlFor } from "../compose/vault";
 import { buildCard, type CardContext, type CardItem } from "../compose/card";
 import type { DekCache } from "../compose/dek-cache";
 import type { SettingsAccess } from "../settings/store";
@@ -29,6 +40,9 @@ import { renderSection, settleDek, type CardActions } from "./card";
 import { observeDeks } from "./lazy-deks";
 
 export const BASES_VIEW_ID = "home-cards";
+
+/** Where this device remembers folded groups; see compose/bases-options.ts. */
+const FOLDS_KEY = "home-cards-bases-folds";
 
 /** What the Bases view uses from the rest of the plugin; main.ts supplies it. */
 export interface BasesServices {
@@ -110,6 +124,8 @@ class HomeCardsBasesView extends BasesView {
     const settings = services.store.settings;
     const groups = this.data.groupedData;
     const order = this.config.getOrder();
+    const options = viewOptions(this.config);
+    const pictures = options.imageProperty ?? settings.imageProperties;
 
     // No dek source: deks stay null and fill in on scroll.
     const ctx: CardContext = {
@@ -118,7 +134,8 @@ class HomeCardsBasesView extends BasesView {
       now: new Date(),
       metaKey: "date",
       fields: [],
-      image: "none",
+      image: options.image,
+      imageUrl: (file, cache) => imageUrlFor(app, file, cache, pictures),
       icons: await services.icons.for(settings),
     };
     const sections = await Promise.all(
@@ -132,9 +149,15 @@ class HomeCardsBasesView extends BasesView {
     const root = this.root;
     root.empty();
     applyAppearance(root, settings, services.backgrounds);
-    root.dataset.view = "grid";
+    root.dataset.view = options.layout;
+    this.renderBar(root);
+    const place = this.place();
+    const folded = new Set(this.folds());
     for (const { title, cards } of sections) {
-      renderSection(root, title, cards, settings, this.actions);
+      const key = basesFoldKey(place, this.config.name, title);
+      renderSection(root, title, cards, settings, this.actions, {
+        fold: { collapsed: folded.has(key), onToggle: (collapsed) => this.rememberFold(key, collapsed) },
+      });
     }
 
     this.disposeObserver = observeDeks(root, (path, el) => {
@@ -161,10 +184,67 @@ class HomeCardsBasesView extends BasesView {
     return { ...card, fields, search: [card.search, ...fields.map((f) => f.text.toLowerCase())].join(" ") };
   }
 
+  /** The New note button, which opens Bases' own new-note menu for this view. */
+  private renderBar(root: HTMLElement): void {
+    const bar = root.createDiv({ cls: "hc-bases-bar" });
+    const add = bar.createEl("button", { cls: "hc-create clickable-icon", attr: { "aria-label": "New note" } });
+    setIcon(add, "plus");
+    setTooltip(add, "New note", { placement: "top" });
+    add.addEventListener("click", () => {
+      this.createFileForView().catch((err) => console.error("Home Cards: could not create a note", err));
+    });
+  }
+
+  /**
+   * The file this view is shown in: the `.base` file, or the note that
+   * embeds it. Empty when no open tab holds the view, as in a hover preview.
+   */
+  private place(): string {
+    let place = "";
+    this.app.workspace.iterateAllLeaves((leaf) => {
+      const view = leaf.view;
+      if (!place && view instanceof FileView && view.file && view.containerEl.contains(this.root)) place = view.file.path;
+    });
+    return place;
+  }
+
+  private folds(): string[] {
+    const stored: unknown = this.app.loadLocalStorage(FOLDS_KEY);
+    return Array.isArray(stored) ? stored.filter((k): k is string => typeof k === "string") : [];
+  }
+
+  private rememberFold(key: string, collapsed: boolean): void {
+    this.app.saveLocalStorage(FOLDS_KEY, toggleFold(this.folds(), key, collapsed));
+  }
+
   private stopObserving(): void {
     this.disposeObserver?.();
     this.disposeObserver = null;
   }
+}
+
+/** The view's options as the reader set them in the base. */
+function viewOptions(config: BasesViewConfig): BasesViewOptions {
+  return readBasesOptions((key) => config.get(key), config.getAsPropertyId("imageProperty"));
+}
+
+const labels = (choices: readonly { id: string; label: string }[]) =>
+  Object.fromEntries(choices.map((c) => [c.id, c.label]));
+
+/** The options Bases shows in this view's options menu. */
+function optionsMenu(config: BasesViewConfig): BasesAllOptions[] {
+  return [
+    { type: "dropdown", key: "layout", displayName: "Layout", default: "grid", options: labels(BASES_LAYOUTS) },
+    { type: "dropdown", key: "image", displayName: "Picture", default: "none", options: labels(BASES_IMAGES) },
+    {
+      type: "property",
+      key: "imageProperty",
+      displayName: "Picture property",
+      placeholder: "Automatic",
+      filter: (id) => id.startsWith("note."),
+      shouldHide: () => viewOptions(config).image === "none",
+    },
+  ];
 }
 
 /** Register the view type. Returns false if Obsidian declines the registration. */
@@ -173,5 +253,6 @@ export function registerBasesView(plugin: Plugin, services: BasesServices): bool
     name: "Home cards",
     icon: "layout-grid",
     factory: (controller, containerEl) => new HomeCardsBasesView(controller, containerEl, services, plugin.app),
+    options: optionsMenu,
   });
 }

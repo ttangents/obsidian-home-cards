@@ -59,7 +59,7 @@ import type { TypifyIcons } from "./legacy-typify";
 import type { PageActions } from "./page-actions";
 import type { ReleaseNotices } from "./release-notices";
 import { appendCards, paneFor, renderSection, settleDek, type CardActions, type CardMenuContext, type SectionMove } from "./card";
-import { firstDraw, shownCards, wantedCards } from "../compose/page-draw";
+import { firstDraw, runs, shownCards, wantedCards } from "../compose/page-draw";
 import type { CardItem } from "../compose/card";
 import { pickPage } from "./page-picker";
 import { templateForScope, type NoteTemplate } from "../compose/templates";
@@ -642,10 +642,14 @@ export class HomeView extends ItemView implements HoverParent {
       void services.dekCache.get(app, file, services.store.settings).then((dek) => settleDek(el, dek));
     });
     this.nearing = new IntersectionObserver(
-      (entries) => {
+      (entries, observer) => {
+        // Entries queued before a redraw can arrive after it: ignore any
+        // from an earlier observer or for a sentinel no longer current.
+        if (observer !== this.nearing) return;
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
           const id = (entry.target as HTMLElement).dataset.hcFor ?? "";
+          if (this.drawing.get(id)?.sentinel !== entry.target) continue;
           if (this.scrolled) this.drawWanted(id);
           else this.pendingDraws.add(id);
         }
@@ -669,32 +673,49 @@ export class HomeView extends ItemView implements HoverParent {
     this.pendingDraws.clear();
   }
 
-  /** Draw a section's cards up to the last one it shows now. */
+  /** The cards a section shows now, by position. */
+  private wanted(id: string, section: SectionCards): number[] {
+    const q = this.query.trim().toLowerCase();
+    const limit = this.revealed.get(id) ?? section.base;
+    return wantedCards(section.search, limit, section.el.hasClass("is-collapsed"), q);
+  }
+
+  /** Draw every card a section shows now. */
   private drawWanted(id: string): void {
     const section = this.drawing.get(id);
     if (!section) return;
-    const q = this.query.trim().toLowerCase();
-    const limit = this.revealed.get(id) ?? section.base;
-    this.drawUpTo(section, wantedCards(section.search, limit, section.el.hasClass("is-collapsed"), q));
+    this.drawCards(section, this.wanted(id, section));
     this.applyFilter();
   }
 
-  /** Draw a section's cards from the first undrawn one up to `count`. */
-  private drawUpTo(section: SectionCards, count: number): void {
-    if (count <= section.drawn) return;
+  /**
+   * Draw a section's cards at these positions, skipping drawn ones. Each
+   * goes in its place among the drawn cards, so the grid keeps the
+   * section's order whichever cards a filter drew first.
+   */
+  private drawCards(section: SectionCards, positions: readonly number[]): void {
+    const todo = positions.filter((i) => !section.drawn[i]);
+    if (!todo.length) return;
     const settings = this.services.store.settings;
-    const els = appendCards(
-      section.el,
-      section.cards.slice(section.drawn, count),
-      settings,
-      this.actions,
-      section.drawn,
-      section.menuContext,
-      section.dragId
-    );
-    for (const el of els) this.deks?.watch(el);
-    section.drawn = count;
-    if (section.drawn >= section.cards.length) {
+    for (const [first, length] of runs(todo)) {
+      const els = appendCards(
+        section.el,
+        section.cards.slice(first, first + length),
+        settings,
+        this.actions,
+        first,
+        section.menuContext,
+        section.dragId
+      );
+      // appendCards adds to the end; a later card already drawn comes after.
+      const next = section.drawn.find((el, i) => i >= first + length && el !== null);
+      els.forEach((el, k) => {
+        if (next) next.before(el);
+        section.drawn[first + k] = el;
+        this.deks?.watch(el);
+      });
+    }
+    if (section.drawn.every((el) => el !== null)) {
       section.sentinel?.remove();
       section.sentinel = null;
     }
@@ -712,7 +733,6 @@ export class HomeView extends ItemView implements HoverParent {
     const { app } = this;
     const settings = this.services.store.settings;
     const collapsed = new Set(this.collapsedIds());
-    const q = this.query.trim().toLowerCase();
     const sections: SectionCards[] = [];
     for (const planned of plan.sections) {
       const { config, cards, more } = planned.section;
@@ -774,7 +794,7 @@ export class HomeView extends ItemView implements HoverParent {
         cards: all,
         search: all.map((card) => card.search),
         base: cards.length,
-        drawn: 0,
+        drawn: all.map(() => null),
         menuContext,
         dragId: dragId ?? null,
         sentinel: null,
@@ -783,15 +803,10 @@ export class HomeView extends ItemView implements HoverParent {
       sections.push(section);
     }
 
-    // Before the reader scrolls, one batch across the page, in page
-    // order (D36); a section cut short draws the rest as it nears.
-    const wants = sections.map((section) => {
-      const id = section.el.dataset.hcSection ?? "";
-      return wantedCards(section.search, this.revealed.get(id) ?? section.base, section.el.hasClass("is-collapsed"), q);
-    });
-    firstDraw(wants).forEach((count, i) => this.drawUpTo(sections[i], count));
+    // applyFilter draws the first batch; a section cut short draws the
+    // rest as its sentinel nears the screen.
     sections.forEach((section) => {
-      if (section.drawn >= section.cards.length) return;
+      if (!section.cards.length) return;
       section.sentinel = section.el.createDiv({ cls: "hc-batch-sentinel" });
       section.sentinel.dataset.hcFor = section.el.dataset.hcSection ?? "";
     });
@@ -844,6 +859,12 @@ export class HomeView extends ItemView implements HoverParent {
     if (!body) return;
     const q = this.query.trim().toLowerCase();
     body.toggleClass("is-filtering", q !== "");
+    // The first batch of what the page shows, in page order (D36): on
+    // opening, its first cards; with a filter, its first matches. The
+    // same cards each time, so calling this again draws nothing new.
+    const sections = [...this.drawing.entries()];
+    const wants = sections.map(([id, section]) => this.wanted(id, section));
+    firstDraw(wants).forEach((positions, i) => this.drawCards(sections[i][1], positions));
     for (const el of body.findAll(".hc-section")) {
       const id = el.dataset.hcSection ?? "";
       const section = this.drawing.get(id);
@@ -854,11 +875,10 @@ export class HomeView extends ItemView implements HoverParent {
         continue;
       }
       const limit = this.revealed.get(id) ?? section.base;
-      // A filter draws every match at once. Otherwise a section draws
-      // what it shows as it nears the screen (see drawWanted).
-      const wanted = wantedCards(section.search, limit, el.hasClass("is-collapsed"), q);
-      if (q) this.drawUpTo(section, wanted);
-      else if (section.sentinel && wanted > section.drawn) {
+      // Beyond the first batch, a section draws what it shows as it
+      // nears the screen (see drawWanted).
+      const wanted = this.wanted(id, section);
+      if (section.sentinel && wanted.some((i) => !section.drawn[i])) {
         // Observing afresh asks again whether the section is near.
         this.nearing?.unobserve(section.sentinel);
         this.nearing?.observe(section.sentinel);
@@ -896,14 +916,15 @@ function datelineScope(page: ResolvedPage): string {
   }
 }
 
-/** A drawn section's cards: all it can reveal, of which the first `drawn` are drawn. */
+/** A section's cards: all it can reveal, and the element of each one drawn. */
 interface SectionCards {
   el: HTMLElement;
   cards: readonly CardItem[];
   search: readonly string[];
   /** The section's own count, before See more. */
   base: number;
-  drawn: number;
+  /** Each card's element once drawn, by position; null until then. */
+  drawn: (HTMLElement | null)[];
   menuContext: CardMenuContext;
   dragId: string | null;
   /** Below the section while some of its cards are undrawn. */

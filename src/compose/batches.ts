@@ -8,7 +8,9 @@
  * instead of building it again, so every card is built and drawn once.
  *
  * A folded group is passed over: its cards are built only once the
- * reader opens it, and then in their own order.
+ * reader opens it, and then in their own order. Groups the reader opens
+ * come first in the next batches, in the order opened, even if a batch
+ * was building at the time; each for one batch, then page order resumes.
  *
  * Pure: the caller supplies the building and the drawing.
  */
@@ -19,8 +21,12 @@ export const BATCH_SIZE = 48;
 export class BatchLoader<E, C> {
   /** How many of each group's entries have been taken for building. */
   private readonly taken: number[];
+  /** How many of each group's cards have been drawn. */
+  private readonly drawn: number[];
   private running: Promise<boolean> | null = null;
   private cancelled = false;
+  /** Groups the reader opened, in that order, each first in a coming batch. */
+  private preferred: number[] = [];
 
   constructor(
     private readonly groups: readonly { readonly entries: readonly E[] }[],
@@ -31,6 +37,7 @@ export class BatchLoader<E, C> {
     private readonly size = BATCH_SIZE
   ) {
     this.taken = groups.map(() => 0);
+    this.drawn = groups.map(() => 0);
   }
 
   /** Whether every card has been drawn, or the loader was cancelled. */
@@ -57,6 +64,27 @@ export class BatchLoader<E, C> {
     return this.running;
   }
 
+  /**
+   * Draw a group the reader just opened, ahead of the groups still
+   * waiting. Resolves once its first new cards are drawn, or when it has
+   * none to draw, is folded again or the loader stops; then as `more`.
+   */
+  async open(group: number): Promise<boolean> {
+    if (!this.preferred.includes(group)) this.preferred.push(group);
+    const before = this.drawn[group];
+    const waiting = () =>
+      !this.cancelled && !this.folded(group) && this.drawn[group] === before && before < this.groups[group].entries.length;
+    while (waiting()) {
+      // A batch already building may hold this group or not; wait for it, then look again.
+      if (this.running) await this.running.catch(() => undefined);
+      // Nothing left to build, as after a failed batch: stop asking.
+      else if (!(await this.next())) break;
+    }
+    // Its first cards are drawn: the rest wait their turn in page order.
+    this.preferred = this.preferred.filter((g) => g !== group);
+    return this.more;
+  }
+
   /** Stop: a batch still building is not drawn, and no more are built. */
   cancel(): void {
     this.cancelled = true;
@@ -65,7 +93,10 @@ export class BatchLoader<E, C> {
   private async load(): Promise<boolean> {
     const parts: { group: number; first: number; entries: readonly E[] }[] = [];
     let room = this.size;
-    for (let g = 0; g < this.groups.length && room > 0; g++) {
+    const all = this.groups.map((_, g) => g);
+    const order = [...this.preferred, ...all.filter((g) => !this.preferred.includes(g))];
+    for (const g of order) {
+      if (room <= 0) break;
       if (this.folded(g)) continue;
       const entries = this.groups[g].entries;
       const first = this.taken[g];
@@ -77,7 +108,10 @@ export class BatchLoader<E, C> {
     }
     const built = await Promise.all(parts.map((p) => Promise.all(p.entries.map((e) => this.build(e)))));
     if (this.cancelled) return false;
-    parts.forEach((p, i) => this.mount(p.group, p.first, built[i]));
+    parts.forEach((p, i) => {
+      this.mount(p.group, p.first, built[i]);
+      this.drawn[p.group] += built[i].length;
+    });
     return this.more;
   }
 }

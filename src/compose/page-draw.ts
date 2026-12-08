@@ -1,9 +1,10 @@
 /**
  * Which of a page's cards are drawn (D36). A page prepares every card
  * its sections can reveal, so the filter can search them, but draws
- * only those the reader can see: before the reader scrolls, at most one
- * batch across the page, in page order. Each section's cards are drawn
- * from its first, so a section always holds a prefix of its cards.
+ * only cards the reader is shown: before the reader scrolls, at most one
+ * batch across the page, in page order. A filter draws only the cards
+ * that match, so one match far down a section does not draw the cards
+ * above it.
  *
  * Pure: the caller keeps the cards and draws them.
  */
@@ -20,22 +21,34 @@ export function shownCards(search: readonly string[], limit: number, query: stri
 }
 
 /**
- * How many of a section's cards must be drawn for what it shows now: up
- * to its last shown card. A folded section shows none, unless a filter
- * is open, which opens every fold.
+ * The positions of the cards a section shows now, in order. A folded
+ * section shows none, unless a filter is open, which opens every fold.
  */
-export function wantedCards(search: readonly string[], limit: number, collapsed: boolean, query: string): number {
-  if (!query) return collapsed ? 0 : Math.min(limit, search.length);
-  const shown = shownCards(search, limit, query);
-  return shown.lastIndexOf(true) + 1;
+export function wantedCards(search: readonly string[], limit: number, collapsed: boolean, query: string): number[] {
+  if (!query && collapsed) return [];
+  return shownCards(search, limit, query).flatMap((on, i) => (on ? [i] : []));
 }
 
-/** How many cards each section draws before the reader scrolls: the budget, spent in page order. */
-export function firstDraw(wants: readonly number[], budget = BATCH_SIZE): number[] {
+/**
+ * Which of each section's wanted cards to draw now: the budget, spent
+ * in page order. `wants` holds each section's undrawn wanted cards.
+ */
+export function firstDraw(wants: readonly (readonly number[])[], budget = BATCH_SIZE): number[][] {
   let left = budget;
   return wants.map((want) => {
-    const take = Math.min(want, left);
-    left -= take;
+    const take = want.slice(0, Math.max(0, left));
+    left -= take.length;
     return take;
   });
+}
+
+/** Split sorted positions into runs of consecutive ones, as [first, length]. */
+export function runs(positions: readonly number[]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const p of positions) {
+    const last = out[out.length - 1];
+    if (last && last[0] + last[1] === p) last[1]++;
+    else out.push([p, 1]);
+  }
+  return out;
 }

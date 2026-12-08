@@ -167,18 +167,20 @@ class HomeCardsBasesView extends BasesView {
     // Sections are drawn off-page with the first batch, then swapped in
     // at once, so an earlier result stays on screen until then.
     const frame = createDiv();
+    // Folds are remembered per base file. With no file found, as in a
+    // hover preview, they are not: unrelated views would share them.
     const place = this.place();
-    const folded = new Set(this.folds());
-    const sections = groups.map(({ title, entries }) => {
+    const folded = new Set(place ? this.folds() : []);
+    const sections = groups.map(({ title, entries }, g) => {
       const key = basesFoldKey(place, this.config.name, title);
       return renderSection(frame, title, [], settings, this.actions, {
         count: entries.length,
         fold: {
           collapsed: folded.has(key),
           onToggle: (collapsed) => {
-            this.rememberFold(key, collapsed);
+            if (place) this.rememberFold(key, collapsed);
             // Opening a group is the reader asking for its cards.
-            if (!collapsed) void this.loadMore(loader, token, sentinel, more);
+            if (!collapsed) void this.openGroup(g, sections[g], loader, token, sentinel, more);
           },
         },
       });
@@ -226,6 +228,9 @@ class HomeCardsBasesView extends BasesView {
     this.renderBar(root);
     root.append(...Array.from(frame.childNodes));
     if (loader.more) more.observe(sentinel);
+    // A view drawn whole in its first batch needs no sentinel; one with
+    // folded groups keeps it for when they open.
+    else if (loader.done) sentinel.remove();
   }
 
   /**
@@ -246,6 +251,33 @@ class HomeCardsBasesView extends BasesView {
     }
   }
 
+
+  /**
+   * Draw a group the reader just opened, before the rest. The section
+   * says it is busy meanwhile; focus stays on its fold button, as
+   * drawing cards does not move it.
+   */
+  private async openGroup(
+    group: number,
+    section: HTMLElement,
+    loader: BatchLoader<BasesEntry, CardItem>,
+    token: number,
+    sentinel: HTMLElement,
+    more: IntersectionObserver
+  ): Promise<void> {
+    section.setAttr("aria-busy", "true");
+    try {
+      more.unobserve(sentinel);
+      const remaining = await loader.open(group);
+      if (token !== this.generation) return;
+      if (remaining) more.observe(sentinel);
+      else if (loader.done) sentinel.remove();
+    } catch (err) {
+      console.error("Home Cards: could not build more cards", err);
+    } finally {
+      section.removeAttribute("aria-busy");
+    }
+  }
 
   /**
    * The properties chosen in the base's Properties menu, drawn by

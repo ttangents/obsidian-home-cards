@@ -132,6 +132,80 @@ test("a folded group is built only when the reader opens it, in its own order", 
   assert.equal(loader.done, true);
 });
 
+/** A loader whose builds wait until `release`; group 0 is open, the rest folded. */
+function held(sizes: number[]) {
+  let release: () => void = () => undefined;
+  const hold = new Promise<void>((r) => (release = r));
+  const folded = new Set(sizes.map((_, g) => g).slice(1));
+  const mounted: [number, number, number][] = [];
+  const loader = new BatchLoader(
+    sizes.map((n, g) => ({ entries: Array.from({ length: n }, (_, i) => `${g}:${i}`) })),
+    async (e: string) => {
+      await hold;
+      return e;
+    },
+    (g, first, cards) => mounted.push([g, first, cards.length]),
+    (g) => folded.has(g)
+  );
+  return { loader, mounted, folded, release: () => release() };
+}
+
+test("a group opened while a batch is building is drawn first, then page order resumes", async () => {
+  const { loader, mounted, folded, release } = held([200, 100]);
+  const building = loader.next();
+  // The reader opens the second group while the first batch is building.
+  folded.delete(1);
+  const opening = loader.open(1);
+  release();
+  await building;
+  assert.deepEqual(mounted, [[0, 0, 48]], "the batch already building is drawn as it was");
+  assert.equal(await opening, true);
+  assert.deepEqual(mounted[1], [1, 0, 48], "the opened group comes first");
+  // The opened group still has 52 cards, yet the next batch is in page order.
+  await loader.next();
+  assert.deepEqual(mounted[2], [0, 48, 48], "page order resumes after one batch");
+});
+
+test("two groups opened during one batch are each drawn before their opening resolves", async () => {
+  const { loader, mounted, folded, release } = held([200, 100, 100]);
+  const building = loader.next();
+  folded.delete(1);
+  folded.delete(2);
+  let bDone = false;
+  let cDone = false;
+  const b = loader.open(1).then(() => (bDone = true));
+  const c = loader.open(2).then(() => (cDone = true));
+  release();
+  await building;
+  await c;
+  assert.equal(cDone, true);
+  // The first opened group was not lost to the second.
+  await b;
+  assert.equal(bDone, true);
+  const first = (g: number) => mounted.findIndex(([group]) => group === g);
+  assert.ok(first(1) > 0 && first(2) > 0, "both groups were drawn");
+  assert.ok(first(1) < first(2), "in the order the reader opened them");
+  assert.ok(first(2) <= 2, "neither waited behind the first group's remaining cards");
+});
+
+test("opening a group whose cards fail to build does not wait for ever", async () => {
+  const folded = new Set([1]);
+  const loader = new BatchLoader(
+    [{ entries: ["a"] }, { entries: ["b"] }],
+    async (e: string) => {
+      if (e === "b") throw new Error("broken");
+      return e;
+    },
+    () => undefined,
+    (g) => folded.has(g)
+  );
+  await loader.next();
+  folded.delete(1);
+  await assert.rejects(loader.open(1), /broken/);
+  // Asked again, it settles rather than loops.
+  assert.equal(await loader.open(1), false);
+});
+
 test("a base with no entries is done at once", async () => {
   const built: string[] = [];
   const loader = new BatchLoader([{ entries: [] }], async (e: string) => (built.push(e), e), () => assert.fail("drew"));

@@ -65,7 +65,8 @@ import type { CardItem } from "../compose/card";
 import { pickPage } from "./page-picker";
 import { templateForScope, type NoteTemplate } from "../compose/templates";
 import { registerCardKeys } from "./keyboard";
-import { dekObserver, scrollParent } from "./lazy-deks";
+import { dekObserver } from "./lazy-deks";
+import { NearEnd } from "./near-end";
 import { renderBackgroundPicker, type BackgroundPicker } from "./swatches";
 import { renderUpdateNotice } from "./whats-new";
 
@@ -131,7 +132,7 @@ export class HomeView extends ItemView implements HoverParent {
   /** Each drawn section's cards, by section id; replaced with each compose. */
   private drawing = new Map<string, SectionCards>();
   /** Draws the next batch of a section whose Show more cards button nears the screen. */
-  private nearing: IntersectionObserver | null = null;
+  private nearing: NearEnd | null = null;
   private readonly actions: CardActions;
   /** Invalidates composes that finish after a newer one or a close. */
   private generation = 0;
@@ -626,24 +627,23 @@ export class HomeView extends ItemView implements HoverParent {
       if (!file) return;
       void services.dekCache.get(app, file, services.store.settings).then((dek) => settleDek(el, dek));
     });
-    this.nearing = new IntersectionObserver(
-      (entries, observer) => {
-        // Entries queued before a redraw can arrive after it: ignore any
-        // from an earlier observer or for a button no longer current.
-        if (observer !== this.nearing) return;
-        // One batch per notice, the first in page order: drawing it moves
-        // the buttons below, and observing afresh asks again which are near.
-        const near = entries
-          .filter((entry) => entry.isIntersecting && !holdsFocus(entry.target))
-          .map((entry) => (entry.target as HTMLElement).dataset.hcFor ?? "")
-          .filter((id) => this.drawing.get(id)?.showMore != null);
-        const order = [...this.drawing.keys()];
-        near.sort((a, b) => order.indexOf(a) - order.indexOf(b));
-        if (near.length) this.drawNext(near[0]);
-      },
-      // A screen ahead of the page's own scrolling pane, as deks load.
-      { root: scrollParent(shell.body), rootMargin: "100% 0px" }
-    );
+    // Show more cards buttons near the end draw one batch across them, in
+    // page order; drawing moves the buttons below, and observing afresh
+    // asks again which are near. A focused button's section waits.
+    this.nearing = new NearEnd(shell.body, (targets) => {
+      const ids = targets
+        .filter((el) => !holdsFocus(el))
+        .map((el) => (el as HTMLElement).dataset.hcFor ?? "")
+        .filter((id) => this.drawing.get(id)?.showMore != null);
+      const order = [...this.drawing.keys()];
+      ids.sort((x, y) => order.indexOf(x) - order.indexOf(y));
+      let budget = BATCH_SIZE;
+      for (const id of ids) {
+        if (budget <= 0) break;
+        budget -= this.drawNext(id, budget, false).length;
+      }
+      this.applyFilter();
+    });
     if (plan.kind === "empty") next.createDiv({ cls: "hc-empty", text: plan.text });
     else this.drawSections(next, page, plan);
     shell.body.replaceChildren(...Array.from(next.childNodes));
@@ -654,7 +654,7 @@ export class HomeView extends ItemView implements HoverParent {
   private stopDrawing(): void {
     this.deks?.dispose();
     this.deks = null;
-    this.nearing?.disconnect();
+    this.nearing?.dispose();
     this.nearing = null;
     this.drawing = new Map();
   }
@@ -671,12 +671,12 @@ export class HomeView extends ItemView implements HoverParent {
    * again while its button stays near draws the next, until the screen
    * is full. Returns the cards drawn.
    */
-  private drawNext(id: string): HTMLElement[] {
+  private drawNext(id: string, budget = BATCH_SIZE, settle = true): HTMLElement[] {
     const section = this.drawing.get(id);
     if (!section) return [];
     const todo = this.wanted(id, section).filter((i) => !section.drawn[i]);
-    const drawn = this.drawCards(section, todo.slice(0, BATCH_SIZE));
-    this.applyFilter();
+    const drawn = this.drawCards(section, todo.slice(0, budget));
+    if (settle) this.applyFilter();
     return drawn;
   }
 
@@ -709,8 +709,9 @@ export class HomeView extends ItemView implements HoverParent {
         drawn.push(el);
       });
     }
-    if (section.drawn.every((el) => el !== null)) {
-      section.showMore?.remove();
+    if (section.drawn.every((el) => el !== null) && section.showMore) {
+      this.nearing?.unobserve(section.showMore);
+      section.showMore.remove();
       section.showMore = null;
     }
     return drawn;
@@ -883,8 +884,8 @@ export class HomeView extends ItemView implements HoverParent {
       if (section.showMore) {
         section.showMore.toggleClass("is-hidden", !more);
         // Observing afresh asks again whether the button is near.
-        this.nearing?.unobserve(section.showMore);
         if (more) this.nearing?.observe(section.showMore);
+        else this.nearing?.unobserve(section.showMore);
       }
       const shown = shownCards(section.search, limit, q);
       for (const card of el.findAll(".hc-card")) {

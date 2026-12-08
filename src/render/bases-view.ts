@@ -37,7 +37,8 @@ import { cardActions, type MarkActions } from "./actions";
 import type { BackgroundStore } from "./backgrounds";
 import type { TypifyIcons } from "./legacy-typify";
 import { afterShowMore, appendCards, holdsFocus, liveRegion, renderSection, settleDek, showMoreButton, type CardActions } from "./card";
-import { dekObserver, scrollParent } from "./lazy-deks";
+import { dekObserver } from "./lazy-deks";
+import { NearEnd } from "./near-end";
 
 export const BASES_VIEW_ID = "home-cards";
 
@@ -184,7 +185,10 @@ class HomeCardsBasesView extends BasesView {
         for (const el of els) deks.watch(el);
         latest[group].push(...els);
       },
-      (group) => sections[group].hasClass("is-collapsed")
+      (group) => sections[group].hasClass("is-collapsed"),
+      undefined,
+      // A group whose button has the reader's focus is not drawn away from under it.
+      (group) => !!buttons[group] && holdsFocus(buttons[group])
     );
     let live: HTMLElement | null = null;
 
@@ -197,33 +201,32 @@ class HomeCardsBasesView extends BasesView {
     // which the button can still retry.
     let loading = false;
     let failed = false;
-    const near = new IntersectionObserver(
-      (entries, observer) => {
-        if (observer !== near || token !== this.generation || loading || failed) return;
-        // The first near button in page order: drawing its batch moves the
-        // others, and observing afresh asks again which are near.
-        const g = Math.min(
-          ...entries
-            .filter((entry) => entry.isIntersecting && !holdsFocus(entry.target))
-            .map((entry) => buttons.indexOf(entry.target as HTMLElement))
-            .filter((g) => g >= 0)
-        );
-        if (Number.isFinite(g)) void showMore(g, false);
-      },
-      // A screen ahead of Bases' scrolling pane, as deks load.
-      { root: scrollParent(this.root), rootMargin: "100% 0px" }
-    );
+    // The first near button in page order: drawing its batch moves the
+    // others, and observing afresh asks again which are near.
+    const near = new NearEnd(this.root, (targets) => {
+      if (token !== this.generation || loading || failed) return;
+      const g = Math.min(
+        ...targets
+          .filter((el) => !holdsFocus(el))
+          .map((el) => buttons.indexOf(el as HTMLElement))
+          .filter((g) => g >= 0)
+      );
+      if (Number.isFinite(g)) void showMore(g, false);
+    });
     /** Show each group's button while it has cards to draw; ask afresh which are near. */
     const update = () => {
+      // A button losing focus as the view is replaced changes nothing.
+      if (token !== this.generation) return;
       buttons.forEach((button, g) => {
         if (!button) return;
-        near.unobserve(button);
         if (!loader.undrawn(g)) {
+          near.unobserve(button);
           button.remove();
           buttons[g] = null;
           return;
         }
-        if (!sections[g].hasClass("is-collapsed")) near.observe(button);
+        if (sections[g].hasClass("is-collapsed")) near.unobserve(button);
+        else near.observe(button);
       });
     };
     /** Draw a group's next batch; pressed, focus its first new card and say so. */
@@ -232,10 +235,13 @@ class HomeCardsBasesView extends BasesView {
       section.setAttr("aria-busy", "true");
       if (!pressed) loading = true;
       latest[g] = [];
+      const left = () => groups.reduce((n, _, i) => n + loader.undrawn(i), 0);
+      const before = left();
       try {
         await loader.drawGroup(g);
         if (token !== this.generation) return;
-        failed = false;
+        // Loading on its own resumes only once cards draw again.
+        if (left() < before) failed = false;
         if (pressed) afterShowMore(latest[g], live);
       } catch (err) {
         failed = true;
@@ -248,7 +254,7 @@ class HomeCardsBasesView extends BasesView {
     };
     this.stopRender = () => {
       loader.cancel();
-      near.disconnect();
+      near.dispose();
       deks.dispose();
     };
 

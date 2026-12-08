@@ -345,11 +345,16 @@ export function appendCards(
   dragFrom: string | null = null
 ): HTMLElement[] {
   const grid = section.querySelector<HTMLElement>(":scope > .hc-grid") ?? section.createDiv({ cls: "hc-grid" });
-  return cards.map((card, i) => {
-    const el = renderCard(grid, card, opts, actions, menuContext, dragFrom);
+  // Drawn off the page first: if a card fails to draw, none of these
+  // reach the page, so drawing them again later doubles nothing.
+  const staging = createDiv({ cls: "hc-grid" });
+  const els = cards.map((card, i) => {
+    const el = renderCard(staging, card, opts, actions, menuContext, dragFrom);
     el.dataset.hcIndex = String(first + i);
     return el;
   });
+  grid.append(...els);
+  return els;
 }
 
 /**

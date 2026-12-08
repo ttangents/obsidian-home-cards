@@ -235,13 +235,12 @@ class HomeCardsBasesView extends BasesView {
       section.setAttr("aria-busy", "true");
       if (!pressed) loading = true;
       latest[g] = [];
-      const left = () => groups.reduce((n, _, i) => n + loader.undrawn(i), 0);
-      const before = left();
+      const before = loader.undrawn(g);
       try {
         await loader.drawGroup(g);
         if (token !== this.generation) return;
         // Loading on its own resumes only once cards draw again.
-        if (left() < before) failed = false;
+        if (loader.undrawn(g) < before) failed = false;
         if (pressed) afterShowMore(latest[g], live);
       } catch (err) {
         failed = true;

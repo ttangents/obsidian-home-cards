@@ -125,11 +125,15 @@ export class BatchLoader<E, C> {
     // Only one batch builds at a time (see next), so the positions above
     // stay free until it is drawn. A batch that fails is not counted, and
     // its cards are built again next time.
+    const asked = new Set(this.preferred);
     const built = await Promise.all(parts.map((p) => Promise.all(p.entries.map((e) => this.build(e)))));
     if (this.cancelled) return false;
     // Each group's share counts once drawn, so a share that fails to draw
     // is built again next time and the shares before it are not.
     parts.forEach((p, i) => {
+      // Held while building, by a reader who did not ask for it: left
+      // undrawn, to be built again when its turn comes.
+      if (this.held(p.group) && !asked.has(p.group)) return;
       this.mount(p.group, p.first, built[i]);
       this.taken[p.group] += built[i].length;
       this.drawn[p.group] += built[i].length;

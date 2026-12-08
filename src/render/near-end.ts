@@ -10,23 +10,29 @@
  */
 
 /**
- * The pane that scrolls `el`: its nearest ancestor that scrolls its
- * overflow and is no taller than the window, as a real scrolling pane is.
- * A wrapper that only grows with its content is passed over. Null means
+ * The pane that scrolls `el`: its nearest ancestor that is scrolling now,
+ * whose content overflows it. While nothing overflows yet, as in a pane
+ * too tall for one batch, the nearest that may scroll and is no taller
+ * than the window. A wrapper that only grows with its content never
+ * overflows, so it is passed over once the real pane scrolls. Null means
  * the window.
  */
 export function scrollPane(el: HTMLElement): HTMLElement | null {
   const win = el.ownerDocument.defaultView;
   const tall = win?.innerHeight ?? Infinity;
+  let fallback: HTMLElement | null = null;
   for (let at = el.parentElement; at; at = at.parentElement) {
     const { overflowY } = getComputedStyle(at);
-    if ((overflowY === "auto" || overflowY === "scroll") && at.clientHeight <= tall + 1) return at;
+    if (overflowY !== "auto" && overflowY !== "scroll") continue;
+    if (at.scrollHeight > at.clientHeight + 1) return at;
+    if (!fallback && at.clientHeight <= tall + 1) fallback = at;
   }
-  return null;
+  return fallback;
 }
 
 export class NearEnd {
-  private readonly targets = new Set<Element>();
+  /** Each watched button, and when it was last observed: older notices are stale. */
+  private readonly targets = new Map<Element, number>();
   private observer: IntersectionObserver | null = null;
   private resize: ResizeObserver | null = null;
   private pane: HTMLElement | null = null;
@@ -46,7 +52,7 @@ export class NearEnd {
   /** Watch a button; observing again asks afresh whether it is near. */
   observe(el: Element): void {
     if (this.stopped) return;
-    this.targets.add(el);
+    this.targets.set(el, performance.now());
     const observer = this.observer ?? this.start();
     observer.unobserve(el);
     observer.observe(el);
@@ -75,15 +81,21 @@ export class NearEnd {
       (entries, from) => {
         // Notices queued before a rebuild or a stop are stale.
         if (from !== this.observer || this.stopped) return;
-        const near = entries.filter((e) => e.isIntersecting && this.targets.has(e.target)).map((e) => e.target);
+        // A notice from before a button was observed again is stale.
+        const near = entries
+          .filter((e) => e.isIntersecting && e.time >= (this.targets.get(e.target) ?? Infinity))
+          .map((e) => e.target);
         if (near.length) this.near(near);
       },
       { root: this.pane, rootMargin: `${Math.round(this.height)}px 0px` }
     );
     this.observer = observer;
     if (!this.resize && typeof ResizeObserver !== "undefined") {
+      // The pane resizing, or the view growing until a different pane
+      // scrolls it, calls for measuring again.
       this.resize = new ResizeObserver(() => this.remeasure());
       this.resize.observe(this.pane ?? this.anchor.ownerDocument.documentElement);
+      this.resize.observe(this.anchor);
     }
     return observer;
   }
@@ -102,6 +114,9 @@ export class NearEnd {
       this.resize = null;
     }
     const observer = this.start();
-    for (const el of this.targets) observer.observe(el);
+    for (const el of this.targets.keys()) {
+      this.targets.set(el, performance.now());
+      observer.observe(el);
+    }
   }
 }

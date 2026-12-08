@@ -272,6 +272,33 @@ test("a group the reader holds is not spilled into, but draws when asked for by 
   assert.deepEqual(mounted[1], [1, 48], "asked for by name, it draws");
 });
 
+test("a group the reader takes hold of while a batch builds is not drawn into, and loses no cards", async () => {
+  const held = new Set<number>();
+  let release: () => void = () => undefined;
+  const hold = new Promise<void>((r) => (release = r));
+  const mounted: [number, number, number][] = [];
+  const loader = new BatchLoader(
+    [{ entries: ["a0", "a1"] }, { entries: Array.from({ length: 60 }, (_, i) => `b${i}`) }],
+    async (e: string) => {
+      await hold;
+      return e;
+    },
+    (g, first, cards) => mounted.push([g, first, cards.length]),
+    () => false,
+    48,
+    (g) => held.has(g)
+  );
+  const building = loader.next();
+  // The batch took 46 of the second group's cards; now the reader focuses its button.
+  held.add(1);
+  release();
+  await building;
+  assert.deepEqual(mounted, [[0, 0, 2]], "the held group's share is not drawn");
+  assert.equal(loader.undrawn(1), 60);
+  await loader.drawGroup(1);
+  assert.deepEqual(mounted[1], [1, 0, 48], "asked for, it draws from its first card");
+});
+
 test("a group that failed does not stay first: the next batch is in page order", async () => {
   let broken = true;
   const folded = new Set([1]);

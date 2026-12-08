@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { normalizeSettingsV4 } from "../src/settings/normalize";
 import { describeRecovery, SettingsRecovery } from "../src/settings/recovery";
+import type { HomeCardsSettings } from "../src/settings/schema";
 import { SettingsStore, type Debounced } from "../src/settings/store";
 
-function harness(initial: unknown, enableRecovery = true) {
+function harness(initial: unknown, enableRecovery = true, tidy?: (settings: HomeCardsSettings) => void) {
   let saved: unknown = initial;
   let privateCopy: unknown = null;
   let failPrivate = false;
   let failDisk = false;
+  let pauseDisk: (() => Promise<void>) | undefined;
   let onPrivateSave: (() => void) | undefined;
   let onDiskFailure: (() => void) | undefined;
   let saves = 0;
@@ -16,14 +18,16 @@ function harness(initial: unknown, enableRecovery = true) {
   const restart = () => new SettingsStore({
     storage: {
       load: () => Promise.resolve(structuredClone(saved)),
-      save: (value) => {
+      save: async (value) => {
         if (failDisk) {
           onDiskFailure?.();
-          return Promise.reject(new Error("Save interrupted"));
+          throw new Error("Save interrupted");
         }
+        const pause = pauseDisk;
+        pauseDisk = undefined;
+        if (pause) await pause();
         saved = structuredClone(value);
         saves++;
-        return Promise.resolve();
       },
     },
     recovery: enableRecovery ? new SettingsRecovery({
@@ -34,6 +38,7 @@ function harness(initial: unknown, enableRecovery = true) {
         onPrivateSave?.();
       },
     }) : undefined,
+    tidy,
     onRecovery: (review) => { if (review) prompts++; },
     debounce: () => Object.assign(() => undefined, { cancel: () => undefined }) satisfies Debounced,
   });
@@ -42,6 +47,14 @@ function harness(initial: unknown, enableRecovery = true) {
     deliver: (value: unknown) => { saved = value; },
     interceptPrivateSave: (callback: () => void) => { onPrivateSave = callback; },
     privateFull: () => { failPrivate = true; },
+    pauseNextSave: () => {
+      let start!: () => void;
+      let resume!: () => void;
+      const started = new Promise<void>((resolve) => { start = resolve; });
+      const paused = new Promise<void>((resolve) => { resume = resolve; });
+      pauseDisk = async () => { start(); await paused; };
+      return { started, resume };
+    },
     interruptDisk: (fail: boolean, callback?: () => void) => {
       failDisk = fail;
       onDiskFailure = callback;
@@ -234,3 +247,113 @@ test("edits during review stay private and cannot be saved under a stale choice"
   assert.equal(revised.settings.greetingName, "Edited during review");
   assert.equal(await restarted.resolveRecovery(revised, "device"), true);
 });
+
+
+test("a failed version 4 save keeps its edits after two restarts and retries over the same file", async () => {
+  const h = harness(current);
+  const first = h.restart();
+  await first.load();
+  first.settings.greetingName = "Staged edit";
+  h.interruptDisk(true);
+  await first.commit();
+  assert.deepEqual(h.saved, current);
+  const restarted = h.restart();
+  await restarted.load();
+  assert.equal(restarted.settings.greetingName, "Staged edit");
+  const reopened = h.restart();
+  await reopened.load();
+  assert.equal(reopened.settings.greetingName, "Staged edit");
+  h.interruptDisk(false);
+  await reopened.commit();
+  assert.deepEqual(h.saved, { ...current, greetingName: "Staged edit" });
+});
+
+test("an ordinary truncated save keeps both copies available after restart", async () => {
+  const h = harness(current);
+  const first = h.restart();
+  await first.load();
+  first.settings.greetingName = "Staged edit";
+  h.interruptDisk(true, () => h.deliver(false));
+  await first.commit();
+  const restarted = h.restart();
+  await restarted.load();
+  assert.equal(restarted.recoveryReview?.restoreFirst, true);
+  assert.equal(restarted.recoveryReview?.settings.greetingName, "Staged edit");
+  assert.deepEqual(restarted.recoveryReview?.incoming, current);
+  assert.equal(h.saved, false);
+});
+
+test("a version 4 delivery during staging leaves both the arrival and the unsaved edit recoverable", async () => {
+  const h = harness(current);
+  const first = h.restart();
+  await first.load();
+  first.settings.greetingName = "Here";
+  const arrival = { ...current, greetingName: "From another device" };
+  h.interceptPrivateSave(() => { h.deliver(arrival); });
+  await first.commit();
+  assert.equal(h.saves, 0);
+  assert.deepEqual(h.saved, arrival);
+  const reopened = h.restart();
+  await reopened.load();
+  assert.equal(reopened.recoveryReview?.settings.greetingName, "Here");
+  assert.deepEqual(reopened.recoveryReview?.incoming, arrival);
+});
+
+test("a reload during the debounce preserves an edit made while reviewing settings", async () => {
+  const h = harness(current);
+  const store = h.restart();
+  await store.load();
+  h.deliver(older);
+  await store.reload();
+  store.settings.greetingName = "Edited before reload";
+  store.touch();
+  const editedArrival = { ...older, greetingName: "New delivery" };
+  h.deliver(editedArrival);
+  await store.reload();
+  assert.equal(store.settings.greetingName, "Edited before reload");
+  const reopened = h.restart();
+  await reopened.load();
+  assert.equal(reopened.recoveryReview?.settings.greetingName, "Edited before reload");
+  assert.deepEqual(reopened.recoveryReview?.incoming, editedArrival);
+  assert.equal(h.saves, 0);
+});
+
+test("pruning ended snoozes does not invalidate the first recovery choice", async () => {
+  const expired = { ...current, marks: { ...current.marks, snoozed: { "Expired.md": "2000-01-01" } } };
+  const h = harness(expired, true, (settings) => { delete settings.marks.snoozed["Expired.md"]; });
+  await h.restart().load();
+  h.deliver(older);
+  const restarted = h.restart();
+  await restarted.load();
+  assert.ok(restarted.recoveryReview);
+  assert.equal(await restarted.resolveRecovery(restarted.recoveryReview, "device"), true);
+  assert.deepEqual(h.saved, current);
+});
+
+for (const choice of ["device", "incoming"] as const) {
+  test(`an edit during the recovery write survives when keeping the ${choice} copy`, async () => {
+    const h = harness(current);
+    const store = h.restart();
+    await store.load();
+    h.deliver(older);
+    await store.reload();
+    assert.ok(store.recoveryReview);
+    const write = h.pauseNextSave();
+    const resolution = store.resolveRecovery(store.recoveryReview, choice);
+    await write.started;
+    store.settings.marks.pinned = ["Renamed during recovery.md"];
+    const edit = store.commit();
+    write.resume();
+    assert.equal(await resolution, choice === "device");
+    await edit;
+    if (choice === "device") {
+      assert.deepEqual(h.saved, { ...current, marks: { ...current.marks, pinned: ["Renamed during recovery.md"] } });
+    } else {
+      assert.deepEqual(h.saved, normalizeSettingsV4(older));
+      const reopened = h.restart();
+      await reopened.load();
+      assert.deepEqual(reopened.recoveryReview?.settings.marks.pinned, ["Renamed during recovery.md"]);
+      assert.deepEqual(reopened.recoveryReview?.incoming, normalizeSettingsV4(older));
+    }
+  });
+}

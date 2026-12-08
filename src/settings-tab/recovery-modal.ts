@@ -1,5 +1,5 @@
 import { Modal, Notice, Setting, type App } from "obsidian";
-import { describeRecovery, RECOVERY_NOTICE, RECOVERY_RESTORE_NOTICE, REVIEW_SETTINGS, type RecoveryReview } from "../settings/recovery";
+import { describeRecovery, recoveryMessage, REVIEW_SETTINGS, type RecoveryReview } from "../settings/recovery";
 import type { SettingsStore } from "../settings/store";
 
 /** Compare and export both copies before explicitly keeping one. */
@@ -32,8 +32,8 @@ export class RecoveryModal extends Modal {
       return;
     }
     contentEl.createEl("p", { text: review.restoreFirst
-      ? RECOVERY_RESTORE_NOTICE + " Home Cards is showing this device’s copy. Copy your settings below, then restore the synced file from a backup or sync history."
-      : RECOVERY_NOTICE + " Home Cards will keep showing this device’s copy until you choose which to keep."
+      ? recoveryMessage(review) + " Home Cards is showing this device’s copy. Copy your settings below, then restore the synced file from a backup or sync history."
+      : recoveryMessage(review) + " Home Cards will keep showing this device’s copy until you choose which to keep."
     });
     if (message) contentEl.createEl("p", { text: message, attr: { role: "status" } });
     const differences = describeRecovery(review);
@@ -42,7 +42,7 @@ export class RecoveryModal extends Modal {
       const list = contentEl.createEl("ul");
       for (const text of group.lines) list.createEl("li", { text });
     }
-    if (!differences.length) contentEl.createEl("p", { text: "The two copies match once the older one is updated to the current format." });
+    if (!differences.length) contentEl.createEl("p", { text: "The two copies match in the current format." });
 
     const controls = contentEl.createDiv();
     new Setting(controls)
@@ -64,7 +64,7 @@ export class RecoveryModal extends Modal {
     const saved = await this.store.resolveRecovery(review, choice);
     if (!this.showing) return;
     if (saved) this.close();
-    else this.draw("The choice could not be saved. Close any other Home Cards settings editor and review the latest copies before trying again.");
+    else this.draw("The choice could not be saved. Review the copies again before retrying.");
   }
 
   private async copy(value: unknown): Promise<void> {

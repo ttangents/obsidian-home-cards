@@ -61,7 +61,7 @@ On each device, Home Cards keeps a short memory in Obsidian's local storage, out
 - when you opened notes in the last 30 days (up to 500 visits), and how often you opened each of up to 2,000 notes. Home Cards uses this for Continue working, Related to recent work and Old friends, and it follows renames and forgets deleted notes;
 - which sections, and which groups in a base, you folded;
 - the proportions of recently displayed pictures, so their frames can be sized before loading;
-- a private copy of the latest Home Cards settings used on the device, for recovery after sync delivers an older version;
+- a private copy of the latest Home Cards settings used on the device, for recovery after an interrupted save or a conflicting settings delivery;
 - the newest release notes you have seen.
 
 Pins, snoozes and passed-over notes live in Home Cards' settings file, so your notes stay untouched. Home Cards changes a note only when you ask it to, with + on a section, a drop, "Move to" or "Set a property…", and it makes the change through Obsidian. When you add a background image, Home Cards resizes it, strips its metadata (such as camera and location), and keeps the copy in a `backgrounds` folder inside its own plugin folder. Your original file stays where it was.

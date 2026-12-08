@@ -23,7 +23,7 @@ test("restart after staging an unfinished migration retries only while the old f
   migrated.sections[0].card.design = "poster";
 
   assert.deepEqual(local.open().prepareSave(original, migrated), { state: "ready", settings: migrated });
-  assert.deepEqual(local.open().read(original), { state: "ready", settings: migrated });
+  assert.deepEqual(local.open().read(original), { state: "ready", settings: migrated, pending: true });
 
   const returned = { version: 3, marks: { pinned: ["Offline.md", "First.md"] } };
   const recovery = local.open().prepareSave(returned, migrated);

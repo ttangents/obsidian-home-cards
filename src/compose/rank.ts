@@ -141,6 +141,7 @@ export function rankSection(
     case "rediscover":
       return rediscover(vault, pool, cfg, settings);
     case "today":
+      return [];
     case "continue":
       return continueWorking(vault, pool);
     case "related":

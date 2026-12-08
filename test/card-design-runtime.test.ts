@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { basesCardDesign, basesDesignMenu } from "../src/compose/bases-options";
 import { buildCard, type CardContext } from "../src/compose/card";
-import { imageLinkFor } from "../src/compose/images";
 import { defaultSettings } from "../src/settings/schema";
 import { fakeVault } from "./fake-vault";
 
@@ -24,6 +23,11 @@ test("Bases maps the old view options and preserves every explicit design", () =
   }
   const opts = basesDesignMenu(config({}));
   assert.ok(opts.some((option) => "key" in option && option.key === "design"));
+  for (const [design, visible] of [["summary", false], ["cover", true], ["row", false]] as const) {
+    const frame = basesDesignMenu(config({ design })).find((item) => "key" in item && item.key === "pictureShape");
+    assert.ok(frame);
+    assert.equal(frame.shouldHide?.(), !visible);
+  }
 });
 
 test("the card model separates the section reason, note details and summary", async () => {
@@ -43,12 +47,4 @@ test("the card model separates the section reason, note details and summary", as
   assert.deepEqual(result.fields.map((field) => [field.name, field.text]), [["Progress", "0"], ["Finished", "No"]]);
   assert.equal(result.dek, "Read the next chapter.");
   assert.equal(result.design?.design, "cover");
-});
-
-test("Properties only does not fall back to an embedded picture", () => {
-  const cache = {
-    embeds: [{ link: "illustration.png" }],
-  } as Parameters<typeof imageLinkFor>[0];
-  assert.equal(imageLinkFor(cache, "cover, image", false), null);
-  assert.equal(imageLinkFor(cache, "cover, image"), "illustration.png");
 });

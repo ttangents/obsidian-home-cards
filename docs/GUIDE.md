@@ -170,9 +170,9 @@ After an update, a line at the top of the home page names the new version and op
 
 ![The Home Cards settings tab](settings.webp)
 
-### If settings arrive from an older device
+### If Home Cards asks you to review settings
 
-Update Home Cards on every device that syncs its settings. A device running this version keeps a private copy of the settings it has used. If older settings arrive, it keeps showing its saved pages and pins and offers **Review settings** in the notice. Compare the changes, copy either version as JSON if you want a backup, and choose which version to keep. Your choice saves to the synced settings file.
+Update Home Cards on every device that syncs its settings. A device running this version keeps a private copy of the settings it has used. If older settings arrive or another device’s settings conflict with an interrupted save, it keeps showing this device’s pages and pins and offers **Review settings** in the notice. Compare the changes, copy either version as JSON if you want a backup, and choose which version to keep. Your choice saves to the synced settings file.
 
 If an interrupted save leaves the synced file unreadable, Home Cards preserves it. When both copies are available, **Review settings** lets you export them. Restore the synced file from a backup or sync history before making changes again.
 

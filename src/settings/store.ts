@@ -145,6 +145,8 @@ export class SettingsStore implements SettingsAccess {
       if (this.options.recovery) stored = false;
     }
     if (this.options.recovery) {
+      if (this.dirty && this.review &&
+          !this.keepReviewEdits(this.options.recovery, this.review, normalizeSettingsV4(this.settings))) return true;
       this.applyRecovery(this.options.recovery.read(stored), true);
       this.options.tidy?.(this.settings);
       return this.review !== null || (stored !== null && stored !== undefined);
@@ -242,21 +244,38 @@ export class SettingsStore implements SettingsAccess {
     this.saving++;
     try {
       if (!(await this.stillCurrent(review.incoming, recovery))) return false;
-      const deviceSettings = normalizeSettingsV4(this.settings);
-      if (settingsFileIdentity(deviceSettings) !== settingsFileIdentity(review.settings)) {
-        this.keepReviewEdits(recovery, review, deviceSettings);
+      const reviewed = structuredClone(review.settings);
+      this.options.tidy?.(reviewed);
+      const sameDeviceCopy = () => settingsFileIdentity(normalizeSettingsV4(this.settings)) === settingsFileIdentity(reviewed);
+      const settings = choice === "device" ? reviewed : normalizeSettingsV4(review.incoming);
+      if (!sameDeviceCopy()) {
+        this.keepReviewEdits(recovery, review, normalizeSettingsV4(this.settings));
         return false;
       }
-      const settings = choice === "device" ? review.settings : normalizeSettingsV4(review.incoming);
-      if (!recovery.stageResolution(review)) {
+      if (!recovery.stageResolution(review, settings)) {
         this.options.onUnsaved?.(RECOVERY_UNAVAILABLE_NOTICE);
         return false;
       }
       if (!(await this.stillCurrent(review.incoming, recovery))) return false;
-      await this.options.storage.save(settings);
-      recovery.confirmSave(settings);
+      if (!sameDeviceCopy()) {
+        this.keepReviewEdits(recovery, review, normalizeSettingsV4(this.settings));
+        return false;
+      }
       this.dirty = false;
-      this.applyRecovery({ state: "ready", settings }, true);
+      await this.options.storage.save(settings);
+      const changed = !sameDeviceCopy();
+      if (changed && choice === "incoming") {
+        this.keepReviewEdits(recovery, { state: "review", settings: reviewed, incoming: settings }, normalizeSettingsV4(this.settings));
+        return false;
+      }
+      if (changed) {
+        this.dirty = true;
+        const pending = recovery.prepareSave(settings, normalizeSettingsV4(this.settings));
+        if (pending.state !== "ready") this.options.onUnsaved?.(RECOVERY_UNAVAILABLE_NOTICE);
+      } else {
+        recovery.confirmSave(settings);
+      }
+      this.applyRecovery({ state: "ready", settings }, !changed);
       this.options.tidy?.(this.settings);
       this.options.afterReload?.();
       return true;
@@ -272,14 +291,15 @@ export class SettingsStore implements SettingsAccess {
     }
   }
 
-  private keepReviewEdits(recovery: SettingsRecovery, review: RecoveryReview, settings: RecoveryReview["settings"]): void {
+  private keepReviewEdits(recovery: SettingsRecovery, review: RecoveryReview, settings: RecoveryReview["settings"]): boolean {
     if (settingsFileIdentity(review.settings) === settingsFileIdentity(settings)) {
       this.applyRecovery(review, false);
-      return;
+      return true;
     }
     const result = recovery.keepEditedCopy(review, settings);
     if (result === review) this.options.onUnsaved?.(RECOVERY_UNAVAILABLE_NOTICE);
     this.applyRecovery(result, false);
+    return result !== review;
   }
 
   private async readSynced(): Promise<unknown> {
@@ -295,9 +315,6 @@ export class SettingsStore implements SettingsAccess {
     if (settingsFileIdentity(expected) === settingsFileIdentity(actual)) return true;
     const result = recovery.read(actual);
     this.applyRecovery(result, !this.dirty && this.holds === 0);
-    if (result.state === "ready") {
-      this.options.onUnsaved?.("Home Cards settings changed on another device. Review the latest settings before editing again.");
-    }
     if (this.holds > 0) this.reloadWaiting = true;
     else this.options.afterReload?.();
     return false;

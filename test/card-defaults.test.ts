@@ -16,15 +16,16 @@ test("a section can show summaries after migrating with the old opening sentence
   });
   settings.sections[1].card.summaryLines = 2;
   const cache = new DekCache();
+  let summaryRequests = 0;
   const composed = await composePage(vault.app, settings, {
-    deks: (file) => cache.get(vault.app, file, settings),
+    deks: (file) => { summaryRequests++; return cache.get(vault.app, file, settings); },
   });
 
   assert.equal(composed.sections[0].cards[0].dek, "");
   assert.equal(composed.sections[1].cards[0].dek, "The complete opening sentence.");
+  assert.equal(summaryRequests, 1);
   assert.equal(vault.reads.get("Book.md"), 1);
 });
-
 
 test("new sections use the saved default design without changing migrated sections", () => {
   const migrated = normalizeSettingsV4({

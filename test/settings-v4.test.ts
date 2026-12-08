@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
+import { composePage } from "../src/compose/compose";
 import { normalizeSettingsV4 } from "../src/settings/normalize";
+import { fakeVault } from "./fake-vault";
 
 test("old home, folder and named page settings migrate without losing identity or marks", () => {
   const marks = {
@@ -71,4 +73,23 @@ test("fresh settings use Automatic pictures and carry the extra property without
   const legacy = normalizeSettingsV4({ version: 3, sections: [{ id: "quiet", image: "none" }], webImages: true });
   assert.equal(legacy.sections[0].card.picture, "none");
   assert.equal(legacy.webImages, false);
+});
+
+
+test("a stored Today section stays inactive while Continue working shows the same activity", async () => {
+  const now = new Date(2026, 11, 9);
+  const path = "Recently opened.md";
+  const vault = fakeVault([{ path }]);
+  const settings = normalizeSettingsV4({ version: 4, dedupe: false, sections: [
+    { id: "today", kind: "today", todayDateProperty: "deadline" },
+    { id: "working", kind: "continue" },
+  ] });
+  const page = await composePage(vault.app, settings, {
+    now,
+    activity: { events: () => [{ path, at: now.getTime() - 60_000 }], visits: () => new Map() },
+  });
+  assert.deepEqual(page.sections[0].cards, []);
+  assert.deepEqual(page.sections[1].cards.map((card) => card.file.path), [path]);
+  assert.equal(settings.sections[0].kind, "today");
+  assert.equal(settings.sections[0].todayDateProperty, "deadline");
 });

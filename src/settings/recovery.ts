@@ -11,16 +11,18 @@ import { settingsFileIdentity, versionForSave } from "./file-version";
 const RECOVERY_KEY = "home-cards-settings-recovery";
 
 /** Wording shared by the notice, command and review. */
-export const RECOVERY_NOTICE = "Older settings arrived from another device.";
+const OLDER_SETTINGS = "Older settings arrived from another device.";
 export const REVIEW_SETTINGS = "Review settings";
-export const RECOVERY_RESTORE_NOTICE = "The synced settings file could not be read.";
+const UNREADABLE_SETTINGS = "The synced settings file could not be read.";
 
 interface RecoverySnapshot {
   settings: HomeCardsSettingsV4;
-  /** Until the first synced write lands, a restart may still see this exact file. */
-  migrationFrom?: string;
-  /** Retain the reviewed old file if a save fails after truncating it. */
+  /** File present before a pending ordinary save. Its JSON also allows export after truncation. */
+  pendingFrom?: string;
+  /** Incoming copy kept until the reader's choice has been saved. */
   reviewedIncoming?: unknown;
+  /** The reader's choice, in case the synced write lands before the local confirmation. */
+  resolvedTo?: string;
 }
 
 /** Both copies to show before permitting an overwrite. */
@@ -32,9 +34,16 @@ export interface RecoveryReview {
   restoreFirst?: true;
 }
 
+/** Describe the file currently waiting for review. */
+export function recoveryMessage(review: RecoveryReview): string {
+  if (review.restoreFirst) return UNREADABLE_SETTINGS;
+  return versionForSave(review.incoming) === CARD_DESIGN_SETTINGS_VERSION
+    ? "Synced settings differ from this device’s unsaved changes." : OLDER_SETTINGS;
+}
+
 /** The settings the reader can show, and whether the synced file may be written. */
 export type RecoveryResult =
-  | { state: "ready"; settings: HomeCardsSettingsV4 }
+  | { state: "ready"; settings: HomeCardsSettingsV4; pending?: true }
   | RecoveryReview
   | { state: "newer" | "unreadable" | "local-unavailable"; settings: HomeCardsSettingsV4 };
 
@@ -108,51 +117,51 @@ export class SettingsRecovery {
   /** Adopt readable version 4 data, or keep showing the private copy when older data returns. */
   read(stored: unknown): RecoveryResult {
     const result = this.assess(stored);
-    if (result.state !== "ready" || versionForSave(stored) !== CARD_DESIGN_SETTINGS_VERSION) return result;
-    return this.saveSnapshot(result.settings);
+    if (result.state !== "ready" || result.pending || versionForSave(stored) !== CARD_DESIGN_SETTINGS_VERSION) return result;
+    return this.saveSnapshot({ settings: result.settings });
   }
 
   /** Stage the candidate in private storage before any synced write may begin. */
   prepareSave(stored: unknown, settings: HomeCardsSettingsV4): RecoveryResult {
     const result = this.assess(stored);
     if (result.state !== "ready") return result;
-    const previous = versionForSave(stored) === CARD_DESIGN_SETTINGS_VERSION ? undefined : settingsFileIdentity(stored);
-    return this.saveSnapshot(settings, previous);
+    return this.saveSnapshot({ settings, pendingFrom: settingsFileIdentity(stored) });
   }
 
   /** Keep a pending local edit private while the incoming version is being reviewed. */
   keepEditedCopy(review: RecoveryReview, settings: HomeCardsSettingsV4): RecoveryReview {
-    const saved = this.saveSnapshot(settings, undefined, review.incoming);
+    const saved = this.saveSnapshot({ settings, reviewedIncoming: review.incoming });
     return saved.state === "ready" ? { ...review, settings } : review;
   }
 
   /** Keep both inspected copies until the sync write succeeds. */
-  stageResolution(review: RecoveryReview): boolean {
-    return this.saveSnapshot(review.settings, undefined, review.incoming).state === "ready";
+  stageResolution(review: RecoveryReview, chosen: HomeCardsSettingsV4): boolean {
+    return this.saveSnapshot({
+      settings: review.settings,
+      reviewedIncoming: review.incoming,
+      resolvedTo: settingsFileIdentity(chosen),
+    }).state === "ready";
   }
 
-  /** Mark a successful first write as complete, so the prior version cannot retry on restart. */
+  /** Mark the successful write as complete so a prior file cannot retry on restart. */
   confirmSave(settings: HomeCardsSettingsV4): void {
-    this.saveSnapshot(settings);
+    this.saveSnapshot({ settings });
   }
 
   private assess(stored: unknown): RecoveryResult {
     const version = versionForSave(stored);
-    if (version === CARD_DESIGN_SETTINGS_VERSION && hasV4Settings(stored)) {
-      return { state: "ready", settings: normalizeSettingsV4(stored) };
-    }
-
+    const validCurrent = version === CARD_DESIGN_SETTINGS_VERSION && hasV4Settings(stored);
     const fallback = normalizeSettingsV4(stored);
     let local: RecoverySnapshot | null;
     try {
       local = this.loadSnapshot();
     } catch {
-      return { state: "local-unavailable", settings: fallback };
+      return { state: validCurrent ? "ready" : "local-unavailable", settings: fallback };
     }
 
-    if (version === "unreadable" || version === CARD_DESIGN_SETTINGS_VERSION) {
+    if (version === "unreadable" || (version === CARD_DESIGN_SETTINGS_VERSION && !validCurrent)) {
       const previous = local?.reviewedIncoming !== undefined
-        ? local.reviewedIncoming : this.previousMigrationFile(local?.migrationFrom);
+        ? local.reviewedIncoming : this.previousFile(local?.pendingFrom);
       if (local && previous !== undefined) {
         return { state: "review", settings: local.settings, incoming: previous, restoreFirst: true };
       }
@@ -160,11 +169,20 @@ export class SettingsRecovery {
     }
     if (version > CARD_DESIGN_SETTINGS_VERSION) return { state: "newer", settings: local?.settings ?? fallback };
     if (!local) return { state: "ready", settings: fallback };
-    if (local.migrationFrom === settingsFileIdentity(stored)) return { state: "ready", settings: local.settings };
+    if (local.pendingFrom === settingsFileIdentity(stored)) {
+      return { state: "ready", settings: local.settings, pending: true };
+    }
+    if (validCurrent) {
+      const synced = settingsFileIdentity(fallback);
+      if ((local.pendingFrom === undefined && local.reviewedIncoming === undefined) ||
+          synced === local.resolvedTo || synced === settingsFileIdentity(local.settings)) {
+        return { state: "ready", settings: fallback };
+      }
+    }
     return { state: "review", settings: local.settings, incoming: stored };
   }
 
-  private previousMigrationFile(identity: string | undefined): unknown {
+  private previousFile(identity: string | undefined): unknown {
     if (identity === undefined) return undefined;
     try {
       return JSON.parse(identity) as unknown;
@@ -176,20 +194,23 @@ export class SettingsRecovery {
   private loadSnapshot(): RecoverySnapshot | null {
     const value: unknown = this.local.loadLocalStorage(RECOVERY_KEY);
     if (value === null) return null;
-    if (!isObject(value) || !hasV4Settings(value.settings) ||
-      (value.migrationFrom !== undefined && typeof value.migrationFrom !== "string")) {
+    if (!isObject(value) || !hasV4Settings(value.settings)) throw new Error("Invalid Home Cards recovery record");
+    const { pendingFrom, resolvedTo } = value;
+    if ((typeof pendingFrom !== "string" && pendingFrom !== undefined) ||
+        (typeof resolvedTo !== "string" && resolvedTo !== undefined)) {
       throw new Error("Invalid Home Cards recovery record");
     }
     return {
       settings: normalizeSettingsV4(value.settings),
-      migrationFrom: value.migrationFrom,
+      pendingFrom,
       reviewedIncoming: value.reviewedIncoming,
+      resolvedTo,
     };
   }
 
-  private saveSnapshot(settings: HomeCardsSettingsV4, migrationFrom?: string, reviewedIncoming?: unknown): RecoveryResult {
+  private saveSnapshot(snapshot: RecoverySnapshot): RecoveryResult {
+    const { settings } = snapshot;
     try {
-      const snapshot: RecoverySnapshot = { settings, migrationFrom, reviewedIncoming };
       this.local.saveLocalStorage(RECOVERY_KEY, snapshot);
       return { state: "ready", settings };
     } catch {

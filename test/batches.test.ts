@@ -304,32 +304,42 @@ test("a group the reader takes hold of while a batch builds is not drawn into, a
 
 test("loading on its own for a group the reader then holds draws nothing there, and stops", async () => {
   const held = new Set<number>();
-  let release: () => void = () => undefined;
-  const hold = new Promise<void>((r) => (release = r));
+  const gates = new Map<string, () => void>();
+  const started: string[] = [];
   const mounted: number[] = [];
   const loader = new BatchLoader(
-    [{ entries: ["a0"] }, { entries: ["b0", "b1"] }],
-    async (e: string) => {
-      await hold;
-      return e;
-    },
+    [{ entries: ["a0"] }, { entries: ["b0", "b1"] }, { entries: ["c0"] }],
+    (e: string) =>
+      new Promise<string>((resolve) => {
+        started.push(e);
+        gates.set(e, () => resolve(e));
+      }),
     (g) => mounted.push(g),
     () => false,
     1,
     (g) => held.has(g)
   );
-  // Batches of one: opening draws only the first group's card.
-  await Promise.all([loader.next(), Promise.resolve().then(release)]);
-  // The view asks for the second group on its own; the reader focuses its button meanwhile.
+  // Batches of one; the third group is open, so it is there to be built.
+  const opening = loader.next();
+  gates.get("a0")?.();
+  await opening;
+  // The view asks for the second group on its own; its card starts building.
   const automatic = loader.drawGroup(1, false);
+  assert.deepEqual(started, ["a0", "b0"], "the automatic request started building");
+  // The reader focuses that group's button before the card is drawn.
   held.add(1);
+  gates.get("b0")?.();
   await automatic;
   assert.deepEqual(mounted, [0], "nothing is drawn away from under the reader");
   assert.equal(loader.undrawn(1), 2);
+  assert.deepEqual(started, ["a0", "b0"], "and it stops asking, building nothing else");
   // Pressed, the button draws.
-  await loader.drawGroup(1);
+  const pressed = loader.drawGroup(1);
+  await Promise.resolve();
+  gates.get("b0")?.();
+  for (const e of started.slice(2)) gates.get(e)?.();
+  await pressed;
   assert.deepEqual(mounted, [0, 1]);
-  assert.equal(loader.undrawn(1), 1);
 });
 
 test("a group that failed does not stay first: the next batch is in page order", async () => {

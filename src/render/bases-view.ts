@@ -162,7 +162,7 @@ class HomeCardsBasesView extends BasesView {
           onToggle: (collapsed) => {
             if (place) this.rememberFold(key, collapsed);
             // Opening a group is the reader asking for its cards.
-            if (!collapsed) void showMore(g, false);
+            if (!collapsed) void showMore(g, "open");
             else update();
           },
         },
@@ -195,7 +195,7 @@ class HomeCardsBasesView extends BasesView {
     // Show more cards, where each group's drawing stops: drawn on its own
     // as the reader nears it, or at once when pressed.
     const buttons = sections.map((section, g) =>
-      groups[g].entries.length ? showMoreButton(section, () => void showMore(g, true), () => update()) : null
+      groups[g].entries.length ? showMoreButton(section, () => void showMore(g, "press"), () => update()) : null
     );
     // Loading on its own: one batch at a time, and none after a failure,
     // which the button can still retry.
@@ -211,7 +211,7 @@ class HomeCardsBasesView extends BasesView {
           .map((el) => buttons.indexOf(el as HTMLElement))
           .filter((g) => g >= 0)
       );
-      if (Number.isFinite(g)) void showMore(g, false);
+      if (Number.isFinite(g)) void showMore(g, "auto");
     });
     /** Show each group's button while it has cards to draw; ask afresh which are near. */
     const update = () => {
@@ -229,15 +229,21 @@ class HomeCardsBasesView extends BasesView {
         else near.observe(button);
       });
     };
-    /** Draw a group's next batch; pressed, focus its first new card and say so. */
-    const showMore = async (g: number, pressed: boolean) => {
+    /**
+     * Draw a group's next batch. Pressing the button or opening the group
+     * is the reader asking for it; "auto" is the view loading on its own,
+     * which yields to a group whose button has focus. Pressed, focus moves
+     * to the first new card, which is announced.
+     */
+    const showMore = async (g: number, why: "press" | "open" | "auto") => {
+      const pressed = why === "press";
       const section = sections[g];
       section.setAttr("aria-busy", "true");
-      if (!pressed) loading = true;
+      if (why === "auto") loading = true;
       latest[g] = [];
       const before = loader.undrawn(g);
       try {
-        await loader.drawGroup(g, pressed);
+        await loader.drawGroup(g, why !== "auto");
         if (token !== this.generation) return;
         // Loading on its own resumes only once cards draw again.
         if (loader.undrawn(g) < before) failed = false;
@@ -246,7 +252,7 @@ class HomeCardsBasesView extends BasesView {
         failed = true;
         console.error("Home Cards: could not build more cards", err);
       } finally {
-        if (!pressed) loading = false;
+        if (why === "auto") loading = false;
         section.removeAttribute("aria-busy");
       }
       if (token === this.generation) update();

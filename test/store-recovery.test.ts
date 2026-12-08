@@ -15,6 +15,8 @@ function harness(initial: unknown, enableRecovery = true, tidy?: (settings: Home
   let onDiskFailure: (() => void) | undefined;
   let saves = 0;
   let prompts = 0;
+  let scheduled: (() => void) | undefined;
+  let finished: (() => void) | undefined;
   const restart = () => new SettingsStore({
     storage: {
       load: () => Promise.resolve(structuredClone(saved)),
@@ -40,10 +42,25 @@ function harness(initial: unknown, enableRecovery = true, tidy?: (settings: Home
     }) : undefined,
     tidy,
     onRecovery: (review) => { if (review) prompts++; },
-    debounce: () => Object.assign(() => undefined, { cancel: () => undefined }) satisfies Debounced,
+    debounce: (run) => Object.assign(() => { scheduled = run; }, {
+      cancel: () => { if (scheduled === run) scheduled = undefined; },
+    }) satisfies Debounced,
+    afterWrite: () => {
+      const notify = finished;
+      finished = undefined;
+      notify?.();
+    },
   });
   return {
-    restart, get saved() { return saved; }, get saves() { return saves; }, get prompts() { return prompts; },
+    restart,
+    async runScheduledWrite() {
+      const run = scheduled;
+      assert.ok(run, "A retry should be scheduled without another edit");
+      const done = new Promise<void>((resolve) => { finished = resolve; });
+      run();
+      await done;
+    },
+    get saved() { return saved; }, get saves() { return saves; }, get prompts() { return prompts; },
     deliver: (value: unknown) => { saved = value; },
     interceptPrivateSave: (callback: () => void) => { onPrivateSave = callback; },
     privateFull: () => { failPrivate = true; },
@@ -264,8 +281,29 @@ test("a failed version 4 save keeps its edits after two restarts and retries ove
   await reopened.load();
   assert.equal(reopened.settings.greetingName, "Staged edit");
   h.interruptDisk(false);
-  await reopened.commit();
+  await h.runScheduledWrite();
   assert.deepEqual(h.saved, { ...current, greetingName: "Staged edit" });
+});
+
+test("the scheduled retry keeps a version 4 file that arrives after restart", async () => {
+  const h = harness(current);
+  const first = h.restart();
+  await first.load();
+  first.settings.greetingName = "Staged edit";
+  h.interruptDisk(true);
+  await first.commit();
+
+  const restarted = h.restart();
+  await restarted.load();
+  const arrival = { ...current, greetingName: "Other device" };
+  h.deliver(arrival);
+  h.interruptDisk(false);
+  await h.runScheduledWrite();
+
+  assert.equal(h.saves, 0);
+  assert.deepEqual(h.saved, arrival);
+  assert.equal(restarted.recoveryReview?.settings.greetingName, "Staged edit");
+  assert.deepEqual(restarted.recoveryReview?.incoming, arrival);
 });
 
 test("an ordinary truncated save keeps both copies available after restart", async () => {
@@ -318,14 +356,17 @@ test("a reload during the debounce preserves an edit made while reviewing settin
   assert.equal(h.saves, 0);
 });
 
-test("pruning ended snoozes does not invalidate the first recovery choice", async () => {
+test("a snooze expiring during review does not invalidate the first choice", async () => {
   const expired = { ...current, marks: { ...current.marks, snoozed: { "Expired.md": "2000-01-01" } } };
-  const h = harness(expired, true, (settings) => { delete settings.marks.snoozed["Expired.md"]; });
+  let ended = false;
+  const h = harness(expired, true, (settings) => { if (ended) delete settings.marks.snoozed["Expired.md"]; });
   await h.restart().load();
   h.deliver(older);
   const restarted = h.restart();
   await restarted.load();
   assert.ok(restarted.recoveryReview);
+  assert.equal(restarted.settings.marks.snoozed["Expired.md"], "2000-01-01");
+  ended = true;
   assert.equal(await restarted.resolveRecovery(restarted.recoveryReview, "device"), true);
   assert.deepEqual(h.saved, current);
 });

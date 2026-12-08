@@ -64,7 +64,7 @@ export class RecoveryModal extends Modal {
     const saved = await this.store.resolveRecovery(review, choice);
     if (!this.showing) return;
     if (saved) this.close();
-    else this.draw("The choice could not be saved. Review the copies again before retrying.");
+    else this.draw("Review the latest copies before choosing again. Close any other Home Cards settings editor first.");
   }
 
   private async copy(value: unknown): Promise<void> {

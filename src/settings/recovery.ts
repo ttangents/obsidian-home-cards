@@ -195,7 +195,8 @@ export class SettingsRecovery {
     const value: unknown = this.local.loadLocalStorage(RECOVERY_KEY);
     if (value === null) return null;
     if (!isObject(value) || !hasV4Settings(value.settings)) throw new Error("Invalid Home Cards recovery record");
-    const { pendingFrom, resolvedTo } = value;
+    const pendingFrom = value.pendingFrom ?? value.migrationFrom;
+    const { resolvedTo } = value;
     if ((typeof pendingFrom !== "string" && pendingFrom !== undefined) ||
         (typeof resolvedTo !== "string" && resolvedTo !== undefined)) {
       throw new Error("Invalid Home Cards recovery record");

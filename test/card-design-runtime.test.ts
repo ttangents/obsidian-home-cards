@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { basesCardDesign, basesDesignMenu } from "../src/compose/bases-options";
 import { buildCard, type CardContext } from "../src/compose/card";
+import { imageLinkFor } from "../src/compose/images";
 import { defaultSettings } from "../src/settings/schema";
 import { fakeVault } from "./fake-vault";
 
@@ -47,4 +48,12 @@ test("the card model separates the section reason, note details and summary", as
   assert.deepEqual(result.fields.map((field) => [field.name, field.text]), [["Progress", "0"], ["Finished", "No"]]);
   assert.equal(result.dek, "Read the next chapter.");
   assert.equal(result.design?.design, "cover");
+});
+
+test("Properties only does not fall back to an embedded picture", () => {
+  const cache = {
+    embeds: [{ link: "illustration.png" }],
+  } as Parameters<typeof imageLinkFor>[0];
+  assert.equal(imageLinkFor(cache, "cover, image", false), null);
+  assert.equal(imageLinkFor(cache, "cover, image"), "illustration.png");
 });

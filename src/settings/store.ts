@@ -147,8 +147,10 @@ export class SettingsStore implements SettingsAccess {
     if (this.options.recovery) {
       if (this.dirty && this.review &&
           !this.keepReviewEdits(this.options.recovery, this.review, normalizeSettingsV4(this.settings))) return true;
-      this.applyRecovery(this.options.recovery.read(stored), true);
+      const recovered = this.options.recovery.read(stored);
+      this.applyRecovery(recovered, true);
       this.options.tidy?.(this.settings);
+      if (recovered.state === "ready" && recovered.pending) this.touch();
       return this.review !== null || (stored !== null && stored !== undefined);
     }
     const newer = storedVersion(stored) > SETTINGS_VERSION;
@@ -244,9 +246,13 @@ export class SettingsStore implements SettingsAccess {
     this.saving++;
     try {
       if (!(await this.stillCurrent(review.incoming, recovery))) return false;
-      const reviewed = structuredClone(review.settings);
-      this.options.tidy?.(reviewed);
-      const sameDeviceCopy = () => settingsFileIdentity(normalizeSettingsV4(this.settings)) === settingsFileIdentity(reviewed);
+      const tidiedCopy = (settings: HomeCardsSettings) => {
+        const copy = normalizeSettingsV4(settings);
+        this.options.tidy?.(copy);
+        return copy;
+      };
+      const reviewed = tidiedCopy(review.settings);
+      const sameDeviceCopy = () => settingsFileIdentity(tidiedCopy(this.settings)) === settingsFileIdentity(tidiedCopy(review.settings));
       const settings = choice === "device" ? reviewed : normalizeSettingsV4(review.incoming);
       if (!sameDeviceCopy()) {
         this.keepReviewEdits(recovery, review, normalizeSettingsV4(this.settings));

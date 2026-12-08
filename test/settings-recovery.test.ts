@@ -77,3 +77,13 @@ test("a malformed synced file blocks a save and keeps the last readable version 
   assert.deepEqual(local.open().read(malformed), { state: "unreadable", settings });
   assert.equal(local.open().prepareSave(malformed, settings).state, "unreadable");
 });
+
+test("a staged copy from an earlier build can still export its truncated source file", () => {
+  const previous = { version: 3, marks: { pinned: ["Draft.md"] } };
+  const settings = normalizeSettingsV4(previous);
+  const recovery = new SettingsRecovery({
+    loadLocalStorage: () => ({ settings, migrationFrom: JSON.stringify(previous) }),
+    saveLocalStorage: () => assert.fail("Reading a damaged file must preserve the stored copy"),
+  });
+  assert.deepEqual(recovery.read(false), { state: "review", settings, incoming: previous, restoreFirst: true });
+});

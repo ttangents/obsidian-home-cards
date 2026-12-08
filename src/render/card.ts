@@ -202,7 +202,10 @@ function renderCard(
   if (opts.showDeks) renderDek(el, card);
   // A card known to have no sentence; the rows layout sizes its image to one line.
   el.toggleClass("no-dek", !opts.showDeks || card.dek === "");
-  if (card.fields.length) renderFields(el, card.fields);
+  if (card.fields.length) {
+    el.addClass("has-fields");
+    renderFields(el, card.fields);
+  }
   else if (card.meta) el.createEl("footer", { cls: "hc-foot", text: card.meta });
 
   const go = (evt: MouseEvent | KeyboardEvent) => actions.open(card.file, paneFor(evt));

@@ -79,6 +79,7 @@ Rows keep their own fixed proportions: in the rows layout, `--hc-thumb-size` and
 | `.hc-pill.is-tag` | A tag on a card |
 | `.hc-foot` | A card's footer |
 | `.hc-fields` | In a base, a card's chosen properties, in place of the footer: a `dl` of `.hc-field` rows, each a `dt` name and a `dd` value |
+| `.hc-card.has-fields` | In a base, a card that shows chosen properties |
 | `.hc-bases-bar` | In a base, the row above the cards holding the New note button |
 | `.hc-cover` | A card's cover image box |
 | `.hc-thumb` | A card's thumbnail, or the tile that stands in for a missing one |

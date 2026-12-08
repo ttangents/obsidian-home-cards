@@ -68,6 +68,28 @@ export const RECENT_RELEASES = 5;
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: "1.39.0",
+    date: "2026-12-08",
+    headline: "A base shown as cards follows its Properties menu and stays quick with thousands of notes.",
+    announce: true,
+    new: [
+      "In a base's Home cards view, each card shows the properties chosen in the base's Properties menu, in that order and under their display names, drawn the way Obsidian draws them, with links, dates, checkboxes and formulas.",
+      "The view's options choose Grid or Rows, the property that holds each card's picture, and whether that picture is hidden, small or across the top. New note adds a note to the base, and each group folds; Home Cards remembers the folds on each device.",
+    ],
+    improved: [
+      "A large base or a busy page opens with its first 48 cards and draws more as you near the end. Where loading pauses, Show more cards draws the next ones, by keyboard, screen reader or touch.",
+    ],
+    fixed: [
+      "When settings synced from a newer Home Cards on another device, a change made here could save over them. Home Cards now saves nothing, keeps your change on screen and says it is not saved. Update Home Cards on every device you use.",
+    ],
+    worksWith: {
+      plugin: "Pagewise",
+      url: "https://community.obsidian.md/plugins/pagewise",
+      about: "which shows notes as pages",
+      items: ["While Pagewise is running, its toolbar has an Open Home Cards page button, which opens the current note's page of cards."],
+    },
+  },
+  {
     version: "1.38.0",
     date: "2026-11-08",
     headline: "The right sidebar closes on the home page and opens again on your notes.",

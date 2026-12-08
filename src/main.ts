@@ -475,7 +475,7 @@ export default class HomeCardsPlugin extends Plugin {
         detach();
         if (state.kind !== "present") return;
         try {
-          remove = state.api.registerToolbarItem(notePageButton((path) => void this.pages.open({ note: path })));
+          remove = state.api.registerToolbarItem(notePageButton(this.app, (path) => void this.pages.open({ note: path })));
         } catch {
           remove = null;
         }

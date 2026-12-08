@@ -10,8 +10,11 @@
  * A Pagewise whose contract Home Cards does not know is present but
  * incompatible: Home Cards adds no button and logs the mismatch once.
  *
- * Pure: types and checks, no Obsidian runtime.
+ * Uses only Obsidian's public vault lookup and Pagewise's public events.
  */
+
+import type { App, TAbstractFile } from "obsidian";
+import { isVaultNote } from "../vault-note";
 
 /** The contract version Home Cards was written against. */
 export const PAGEWISE_CONTRACT = 1;
@@ -23,9 +26,9 @@ export const PAGEWISE_EVENTS = {
   unload: "pagewise:unload",
 } as const;
 
-/** What Pagewise passes to a toolbar item's callbacks; Home Cards reads only the file's path and extension. */
+/** The current file Pagewise passes to a toolbar item's callbacks. */
 export interface PagewiseContext {
-  file: { path: string; extension: string } | null;
+  file: TAbstractFile | null;
 }
 
 /** The part of a toolbar item Home Cards fills in. */
@@ -52,17 +55,16 @@ export function asPagewiseApi(value: unknown): PagewiseApi | null {
   return typeof v.registerToolbarItem === "function" ? (value as PagewiseApi) : null;
 }
 
-/** The toolbar button: opens the note's Home Cards page through `open`. */
-export function notePageButton(open: (path: string) => void): PagewiseToolbarItem {
-  const isNote = (context: PagewiseContext) => context.file?.extension === "md";
+/** The toolbar button: opens the vault note's Home Cards page through `open`. */
+export function notePageButton(app: App, open: (path: string) => void): PagewiseToolbarItem {
   return {
     id: "home-cards:note-page",
     label: "Open Home Cards page",
     icon: "layout-grid",
-    onClick: (context) => {
-      if (context.file && isNote(context)) open(context.file.path);
+    onClick: ({ file }) => {
+      if (isVaultNote(app, file)) open(file.path);
     },
-    isVisible: isNote,
+    isVisible: ({ file }) => isVaultNote(app, file),
     readingView: true,
   };
 }

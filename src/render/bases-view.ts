@@ -17,8 +17,6 @@ import {
   setIcon,
   setTooltip,
   type App,
-  type BasesAllOptions,
-  type BasesViewConfig,
   type BasesEntry,
   type BasesPropertyId,
   type EventRef,
@@ -27,7 +25,7 @@ import {
   type QueryController,
 } from "obsidian";
 import { baseFields } from "../compose/base-fields";
-import { BASES_IMAGES, BASES_LAYOUTS, basesFoldKey, readBasesOptions, toggleFold, type BasesViewOptions } from "../compose/bases-options";
+import { basesFoldKey, basesOptionsMenu, toggleFold, viewOptions } from "../compose/bases-options";
 import { imageUrlFor } from "../compose/vault";
 import { buildCard, type CardContext, type CardItem } from "../compose/card";
 import type { DekCache } from "../compose/dek-cache";
@@ -223,36 +221,12 @@ class HomeCardsBasesView extends BasesView {
   }
 }
 
-/** The view's options as the reader set them in the base. */
-function viewOptions(config: BasesViewConfig): BasesViewOptions {
-  return readBasesOptions((key) => config.get(key), config.getAsPropertyId("imageProperty"));
-}
-
-const labels = (choices: readonly { id: string; label: string }[]) =>
-  Object.fromEntries(choices.map((c) => [c.id, c.label]));
-
-/** The options Bases shows in this view's options menu. */
-function optionsMenu(config: BasesViewConfig): BasesAllOptions[] {
-  return [
-    { type: "dropdown", key: "layout", displayName: "Layout", default: "grid", options: labels(BASES_LAYOUTS) },
-    { type: "dropdown", key: "image", displayName: "Picture", default: "none", options: labels(BASES_IMAGES) },
-    {
-      type: "property",
-      key: "imageProperty",
-      displayName: "Picture property",
-      placeholder: "Automatic",
-      filter: (id) => id.startsWith("note."),
-      shouldHide: () => viewOptions(config).image === "none",
-    },
-  ];
-}
-
 /** Register the view type. Returns false if Obsidian declines the registration. */
 export function registerBasesView(plugin: Plugin, services: BasesServices): boolean {
   return plugin.registerBasesView(BASES_VIEW_ID, {
     name: "Home cards",
     icon: "layout-grid",
     factory: (controller, containerEl) => new HomeCardsBasesView(controller, containerEl, services, plugin.app),
-    options: optionsMenu,
+    options: basesOptionsMenu,
   });
 }

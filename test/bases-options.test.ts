@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "vitest";
-import { BASES_FOLDS_MAX, basesFoldKey, readBasesOptions, toggleFold } from "../src/compose/bases-options";
+import { BASES_FOLDS_MAX, basesFoldKey, basesOptionsMenu, readBasesOptions, toggleFold } from "../src/compose/bases-options";
 
 const reader = (stored: Record<string, unknown>) => (key: string) => stored[key];
 
@@ -58,4 +58,54 @@ test("the remembered folds stay within their limit, the oldest going first", () 
 test("the Bases view reads its options and never writes the base's configuration", () => {
   const source = readFileSync("src/render/bases-view.ts", "utf8");
   assert.doesNotMatch(source, /\.config\.set\(/);
+});
+
+const config = (stored: Record<string, unknown>) => ({
+  get: (key: string) => stored[key],
+  getAsPropertyId: (key: string) => (typeof stored[key] === "string" ? (stored[key] as `note.${string}`) : null),
+});
+const menu = (stored: Record<string, unknown>) => basesOptionsMenu(config(stored));
+const option = (stored: Record<string, unknown>, key: string) => menu(stored).find((o) => "key" in o && o.key === key);
+
+test("the options menu offers layout, picture and picture property, with today's look as the defaults", () => {
+  const [layout, image, property] = menu({});
+  assert.deepEqual(layout, { type: "dropdown", key: "layout", displayName: "Layout", default: "grid", options: { grid: "Grid", rows: "Rows" } });
+  assert.deepEqual(image, {
+    type: "dropdown",
+    key: "image",
+    displayName: "Picture",
+    default: "none",
+    options: { none: "None", thumbnail: "Small", cover: "Across the top" },
+  });
+  assert.equal(property.type, "property");
+  assert.equal(property.displayName, "Picture property");
+});
+
+test("the picture property is hidden while the view shows no pictures", () => {
+  const hidden = (stored: Record<string, unknown>) => option(stored, "imageProperty")?.shouldHide?.();
+  assert.equal(hidden({}), true);
+  assert.equal(hidden({ image: "none" }), true);
+  assert.equal(hidden({ image: "thumbnail" }), false);
+  assert.equal(hidden({ image: "cover" }), false);
+  assert.equal(hidden({ image: "poster" }), true);
+});
+
+test("hiding follows the reader's latest choice, not the one when the menu opened", () => {
+  const stored: Record<string, unknown> = {};
+  const property = basesOptionsMenu(config(stored)).find((o) => "key" in o && o.key === "imageProperty");
+  assert.equal(property?.shouldHide?.(), true);
+  stored.image = "cover";
+  assert.equal(property?.shouldHide?.(), false);
+});
+
+test("the picture property offers note properties only", () => {
+  const property = option({}, "imageProperty");
+  assert.ok(property?.type === "property" && property.filter);
+  assert.equal(property.filter("note.cover"), true);
+  assert.equal(property.filter("file.name"), false);
+  assert.equal(property.filter("formula.picture"), false);
+});
+
+test("layout and picture are always shown", () => {
+  for (const key of ["layout", "image"]) assert.equal(option({ image: "none" }, key)?.shouldHide, undefined);
 });

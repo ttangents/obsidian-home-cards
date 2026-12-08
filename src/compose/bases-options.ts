@@ -9,6 +9,7 @@
  * Pure: the caller reads the config and the storage.
  */
 
+import type { BasesAllOptions, BasesViewConfig } from "obsidian";
 import type { CardImage } from "../settings/schema";
 
 export const BASES_LAYOUTS = [
@@ -46,6 +47,36 @@ export function readBasesOptions(get: (key: string) => unknown, imagePropertyId:
     image: pick(BASES_IMAGES, get("image"), "none"),
     imageProperty: name || null,
   };
+}
+
+/** The part of a view's config the options are read from. */
+export type OptionsSource = Pick<BasesViewConfig, "get" | "getAsPropertyId">;
+
+/** The view's options as the reader set them in the base. */
+export function viewOptions(config: OptionsSource): BasesViewOptions {
+  return readBasesOptions((key) => config.get(key), config.getAsPropertyId("imageProperty"));
+}
+
+const labels = (choices: readonly { id: string; label: string }[]) =>
+  Object.fromEntries(choices.map((c) => [c.id, c.label]));
+
+/**
+ * The options Bases shows in this view's options menu. The picture
+ * property is hidden while the view shows no pictures.
+ */
+export function basesOptionsMenu(config: OptionsSource): BasesAllOptions[] {
+  return [
+    { type: "dropdown", key: "layout", displayName: "Layout", default: "grid", options: labels(BASES_LAYOUTS) },
+    { type: "dropdown", key: "image", displayName: "Picture", default: "none", options: labels(BASES_IMAGES) },
+    {
+      type: "property",
+      key: "imageProperty",
+      displayName: "Picture property",
+      placeholder: "Automatic",
+      filter: (id) => id.startsWith("note."),
+      shouldHide: () => viewOptions(config).image === "none",
+    },
+  ];
 }
 
 /** Folded groups kept at most; the oldest go first. */

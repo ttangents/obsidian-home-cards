@@ -63,7 +63,7 @@ To add a snippet, save a `.css` file in your vault's `.obsidian/snippets` folder
 
 The two shadow tokens take one or more shadows. To turn a shadow off, use `0 0 transparent`: Home Cards draws the hover tint and the focus ring in the same `box-shadow`, so the value `none` would cancel them too.
 
-Rows keep their own fixed proportions: in the rows layout, `--hc-thumb-size` and `--hc-cover-ratio` have no effect.
+List mode and Row cards keep their own fixed proportions. In these layouts, `--hc-thumb-size` and `--hc-cover-ratio` have no effect.
 
 ## Stable selectors
 
@@ -92,7 +92,7 @@ Rows keep their own fixed proportions: in the rows layout, `--hc-thumb-size` and
 
 | Attribute | On | Values |
 | --- | --- | --- |
-| `data-view` | `.home-cards` | `grid`, `rows` |
+| `data-view` | `.home-cards` | `grid` for Overview, `rows` for List |
 | `data-design` | `.hc-card` | `summary`, `cover`, `poster`, `row` |
 | `data-surface` | `.home-cards` | `flat`, `elevated`, `frosted` |
 | `data-pattern` | `.home-cards` | a pattern's id, or `custom` for your own image; absent on a plain background |

@@ -122,6 +122,7 @@ export class HomeView extends ItemView implements HoverParent {
   hoverPopover: HoverPopover | null = null;
   private shell: Shell | null = null;
   private mode: ViewMode;
+  private focusedCard: HTMLElement | null = null;
   private greeting = "";
   private query = "";
   private picker: OpenPicker | null = null;
@@ -403,7 +404,9 @@ export class HomeView extends ItemView implements HoverParent {
     };
     const toggles = new Map<ViewMode, HTMLElement>();
     for (const mode of VIEW_MODES) {
-      const btn = button(seg, `${mode.label} view`, mode.icon);
+      const label = `${mode.label} view`;
+      const btn = button(seg, label, mode.icon);
+      btn.setAttr("aria-label", label);
       btn.addEventListener("click", () => this.setMode(mode.id));
       toggles.set(mode.id, btn);
     }
@@ -441,6 +444,11 @@ export class HomeView extends ItemView implements HoverParent {
     notice.hide();
 
     const body = wrap.createDiv({ cls: "hc-body" });
+    body.addEventListener("focusin", (event) => {
+      const target = event.target;
+      const card = target instanceof HTMLElement ? target.closest<HTMLElement>(".hc-card") : null;
+      if (card) this.focusedCard = card;
+    });
     body.createDiv({ cls: "hc-loading", text: "Composing…" });
 
     const live = liveRegion(wrap);
@@ -553,8 +561,16 @@ export class HomeView extends ItemView implements HoverParent {
 
   /** Layout switches are pure CSS: no recompose, no network of listeners. */
   private setMode(mode: ViewMode): void {
+    if (mode === this.mode) return;
     this.mode = mode;
-    if (this.shell) this.paintMode(this.shell);
+    const shell = this.shell;
+    if (!shell) return;
+    this.paintMode(shell);
+    const card = this.focusedCard;
+    if (card && shell.body.contains(card) && card.offsetParent !== null) {
+      card.focus({ preventScroll: true });
+      card.scrollIntoView({ block: "nearest" });
+    }
   }
 
   private paintMode(shell: Shell): void {
@@ -622,6 +638,7 @@ export class HomeView extends ItemView implements HoverParent {
     // Built detached, then swapped in whole: no intermediate empty state.
     const next = createDiv();
     this.stopDrawing();
+    this.focusedCard = null;
     // Cards fetch their deks only once drawn and on screen.
     this.deks = dekObserver((path, el) => {
       const file = app.vault.getFileByPath(path);

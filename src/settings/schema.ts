@@ -69,8 +69,8 @@ export type RediscoverStrategy = (typeof REDISCOVER_STRATEGIES)[number]["id"];
 
 /** Page layouts, with the Lucide icon each toggle button shows. */
 export const VIEW_MODES = [
-  { id: "grid", label: "Grid", icon: "layout-grid" },
-  { id: "rows", label: "Rows", icon: "list" },
+  { id: "grid", label: "Overview", icon: "layout-grid" },
+  { id: "rows", label: "List", icon: "list" },
 ] as const satisfies readonly (Choice & { icon: string })[];
 export type ViewMode = (typeof VIEW_MODES)[number]["id"];
 

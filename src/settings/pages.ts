@@ -216,7 +216,9 @@ export function suggestPageName(scope: PageScope): string {
  * name, trimmed and cut to length, with " 2", " 3" and so on added until
  * it is free. `exceptId` is the page being renamed, which may keep its own.
  */
-export function uniquePageName(pages: readonly NamedPage[], wanted: string, exceptId = ""): string {
+export function uniquePageName(
+  pages: readonly Pick<NamedPage, "id" | "name">[], wanted: string, exceptId = ""
+): string {
   const base = wanted.trim().slice(0, LIMITS.pageName.max).trim() || "Page";
   const taken = new Set(pages.filter((p) => p.id !== exceptId).map((p) => p.name.toLowerCase()));
   if (!taken.has(base.toLowerCase())) return base;

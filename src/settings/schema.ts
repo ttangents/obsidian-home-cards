@@ -174,6 +174,54 @@ export const CARD_IMAGES = [
 ] as const satisfies readonly Choice[];
 export type CardImage = (typeof CARD_IMAGES)[number]["id"];
 
+/** The four card designs available to a section or Bases view. */
+export const CARD_DESIGNS = [
+  { id: "summary", label: "Summary" },
+  { id: "cover", label: "Cover" },
+  { id: "poster", label: "Poster" },
+  { id: "row", label: "Row" },
+] as const satisfies readonly Choice[];
+
+/** Stored layouts include those that ship after the new card designs. */
+export const SECTION_LAYOUTS = [
+  { id: "grid", label: "Grid" },
+  { id: "staggered-columns", label: "Staggered columns" },
+  { id: "shelf", label: "Shelf" },
+] as const satisfies readonly Choice[];
+
+export const PICTURE_SOURCES = [
+  { id: "automatic", label: "Automatic" },
+  { id: "properties-only", label: "Properties only" },
+  { id: "none", label: "No picture" },
+] as const satisfies readonly Choice[];
+
+export const CARD_PICTURE_FITS = [
+  { id: "crop", label: "Cropped" },
+  { id: "whole", label: "Whole" },
+] as const satisfies readonly Choice[];
+
+export const CARD_PICTURE_SHAPES = [
+  { id: "wide", label: "Wide" },
+  { id: "square", label: "Square" },
+  { id: "tall", label: "Tall" },
+] as const satisfies readonly Choice[];
+
+/** The section's card design and its adjustments in settings version 4. */
+export interface SectionCardDesign {
+  design: (typeof CARD_DESIGNS)[number]["id"];
+  layout: (typeof SECTION_LAYOUTS)[number]["id"];
+  picture: (typeof PICTURE_SOURCES)[number]["id"];
+  pictureFit: (typeof CARD_PICTURE_FITS)[number]["id"];
+  pictureShape: (typeof CARD_PICTURE_SHAPES)[number]["id"];
+  underTitle: string;
+  propertiesShown: string[];
+  /** Zero keeps the summary hidden. */
+  summaryLines: number;
+}
+
+/** Overview follows each section's design. List temporarily uses rows. */
+export type PageView = "overview" | "list";
+
 /**
  * The kinds of value a property holds, as Home Cards reads them from the
  * values themselves: Obsidian publishes no API for its property types.
@@ -432,6 +480,27 @@ export interface HomeCardsSettings {
   boilerplateOpeners: string;
   titlePrefixes: string;
   stripTrailingDates: boolean;
+}
+
+/** Version 4 keeps future section sources and card preferences on any page. */
+export interface SectionConfigV4 extends Omit<SectionConfig, "kind"> {
+  kind: SectionKind | "today";
+  card: SectionCardDesign;
+  todayDateProperty: string;
+}
+
+/** A named page whose own sections use the version 4 format. */
+export interface NamedPageV4 extends Omit<NamedPage, "sections"> {
+  sections: SectionConfigV4[] | null;
+}
+
+/** The version 4 format, staged until the recovery path can protect its writes. */
+export interface HomeCardsSettingsV4 extends Omit<HomeCardsSettings, "version" | "sections" | "pages" | "defaultView"> {
+  version: 4;
+  sections: SectionConfigV4[];
+  pages: NamedPageV4[];
+  defaultView: PageView;
+  webImages: boolean;
 }
 
 // --------------------------------------------------------------- defaults

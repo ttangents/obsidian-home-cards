@@ -23,7 +23,10 @@ import { laterVersion } from "./release-notes";
 import {
   BACKGROUND_FITS,
   BACKGROUNDS,
+  CARD_DESIGNS,
   CARD_IMAGES,
+  CARD_PICTURE_FITS,
+  CARD_PICTURE_SHAPES,
   blankScope,
   blankSection,
   BLANK_SECTION,
@@ -33,18 +36,25 @@ import {
   LIMITS,
   newSectionId,
   PAGE_SCOPES,
+  PICTURE_SOURCES,
   REDISCOVER_STRATEGIES,
   SECTION_KINDS,
+  SECTION_LAYOUTS,
   SETTINGS_VERSION,
   SURFACES,
   VIEW_MODES,
   type Condition,
   type CustomBackground,
   type HomeCardsSettings,
+  type HomeCardsSettingsV4,
   type NamedPage,
   type NoteMarks,
   type PageScope,
+  type PageView,
+  type SectionCardDesign,
   type SectionConfig,
+  type SectionConfigV4,
+  type ViewMode,
 } from "./schema";
 
 type Raw = Record<string, unknown>;
@@ -145,6 +155,48 @@ function migrate(raw: Raw): Raw {
   return r;
 }
 
+/** Choose the closest version 4 design for the card appearance stored by older releases. */
+export function migrateSectionCardDesign(
+  section: Pick<SectionConfig, "image" | "fields">,
+  settings: Pick<HomeCardsSettings, "showDeks" | "dekLines">
+): SectionCardDesign {
+  return {
+    design: section.image === "cover" ? "cover" : "summary",
+    layout: "grid",
+    picture: section.image === "none" ? "none" : "automatic",
+    pictureFit: "crop",
+    pictureShape: "wide",
+    underTitle: "",
+    propertiesShown: [...section.fields],
+    summaryLines: settings.showDeks ? settings.dekLines : 0,
+  };
+}
+
+/** Only the old default image search gains a new property. */
+export function migratePictureProperties(properties: string): string {
+  return /^cover\s*,\s*image$/.test(properties.trim()) ? "cover, image, banner" : properties;
+}
+
+/** Keep a preference for the old rows view as a preference for List. */
+export function migratePageView(view: ViewMode): PageView {
+  return view === "rows" ? "list" : "overview";
+}
+
+/** Read all version 4 card preferences, including layouts that a build cannot draw yet. */
+export function normalizeSectionCardDesign(raw: unknown, fallback: SectionCardDesign): SectionCardDesign {
+  const design = isObject(raw) ? raw : {};
+  return {
+    design: choice(CARD_DESIGNS, design.design, fallback.design),
+    layout: choice(SECTION_LAYOUTS, design.layout, fallback.layout),
+    picture: choice(PICTURE_SOURCES, design.picture, fallback.picture),
+    pictureFit: choice(CARD_PICTURE_FITS, design.pictureFit, fallback.pictureFit),
+    pictureShape: choice(CARD_PICTURE_SHAPES, design.pictureShape, fallback.pictureShape),
+    underTitle: str(design.underTitle, fallback.underTitle).trim(),
+    propertiesShown: Array.isArray(design.propertiesShown) ? normalizeFields(design.propertiesShown) : [...fallback.propertiesShown],
+    summaryLines: int(design.summaryLines, fallback.summaryLines, { min: 0, max: LIMITS.dekLines.max }),
+  };
+}
+
 // --------------------------------------------------------------- sections
 
 function normalizeSection(e: Raw, index: number): SectionConfig[] {
@@ -212,18 +264,23 @@ export function normalizeFields(raw: unknown): string[] {
 }
 
 export function normalizeSections(raw: unknown): SectionConfig[] {
-  if (!Array.isArray(raw)) return defaultSections();
+  return readSections(raw, (section) => section);
+}
+
+function readSections<T>(raw: unknown, convert: (section: SectionConfig, entry: Raw) => T): T[] {
   const seen = new Set<string>();
-  const out: SectionConfig[] = [];
-  raw.forEach((entry, i) => {
-    if (!isObject(entry)) return;
-    for (const cfg of normalizeSection(entry, i)) {
-      while (seen.has(cfg.id)) cfg.id += "x";
-      seen.add(cfg.id);
-      out.push(cfg);
-    }
-  });
-  return out.length ? out : defaultSections();
+  const out: T[] = [];
+  if (Array.isArray(raw)) {
+    raw.forEach((entry, i) => {
+      if (!isObject(entry)) return;
+      for (const cfg of normalizeSection(entry, i)) {
+        while (seen.has(cfg.id)) cfg.id += "x";
+        seen.add(cfg.id);
+        out.push(convert(cfg, entry));
+      }
+    });
+  }
+  return out.length ? out : defaultSections().map((section) => convert(section, {}));
 }
 
 function normalizeScope(raw: unknown): PageScope {
@@ -244,9 +301,15 @@ function normalizeScope(raw: unknown): PageScope {
  * that are missing or empty become null, which shows the home page's.
  */
 export function normalizePages(raw: unknown): NamedPage[] {
+  return readPages(raw, normalizeSections);
+}
+
+function readPages<T>(
+  raw: unknown, normalizePageSections: (raw: unknown) => T[]
+): (Omit<NamedPage, "sections"> & { sections: T[] | null })[] {
   if (!Array.isArray(raw)) return [];
   const ids = new Set<string>();
-  const out: NamedPage[] = [];
+  const out: (Omit<NamedPage, "sections"> & { sections: T[] | null })[] = [];
   for (const entry of raw) {
     if (out.length >= LIMITS.pages.max) break;
     if (!isObject(entry)) continue;
@@ -256,7 +319,7 @@ export function normalizePages(raw: unknown): NamedPage[] {
     ids.add(id);
     const scope = normalizeScope(entry.scope);
     const sections =
-      Array.isArray(entry.sections) && entry.sections.length ? normalizeSections(entry.sections) : null;
+      Array.isArray(entry.sections) && entry.sections.length ? normalizePageSections(entry.sections) : null;
     const name = uniquePageName(out, str(entry.name, "").trim() || suggestPageName(scope));
     out.push({ id, name, scope, sections, cssClass: normalizeCssClass(entry.cssClass) });
   }
@@ -317,17 +380,22 @@ export function normalizeMarks(raw: unknown): NoteMarks {
 // --------------------------------------------------------------- settings
 
 export function normalizeSettings(stored: unknown): HomeCardsSettings {
-  const d = defaultSettings();
-  if (!isObject(stored)) return d;
-  const r = migrate(stored);
+  const r = migrate(isObject(stored) ? stored : {});
+  return {
+    ...readSettings(r),
+    version: SETTINGS_VERSION,
+    sections: normalizeSections(r.sections),
+    pages: normalizePages(r.pages),
+    defaultView: choice(VIEW_MODES, r.defaultView, "grid"),
+  };
+}
 
+function readSettings(r: Raw): Omit<HomeCardsSettings, "version" | "sections" | "pages" | "defaultView"> {
+  const d = defaultSettings();
   const customBackgrounds = normalizeCustomBackgrounds(r.customBackgrounds);
   const background = str(r.background, d.background);
 
   return {
-    version: SETTINGS_VERSION,
-    sections: normalizeSections(r.sections),
-    pages: normalizePages(r.pages),
     marks: normalizeMarks(r.marks),
     dedupe: bool(r.dedupe, d.dedupe),
     rediscoverMonths: int(r.rediscoverMonths, d.rediscoverMonths, LIMITS.rediscoverMonths),
@@ -342,7 +410,6 @@ export function normalizeSettings(stored: unknown): HomeCardsSettings {
     // Anything but a plain version reads as no marker.
     lastShownVersion: laterVersion(str(r.lastShownVersion, ""), d.lastShownVersion),
 
-    defaultView: choice(VIEW_MODES, r.defaultView, d.defaultView),
     cardMinWidth: int(r.cardMinWidth, d.cardMinWidth, LIMITS.cardMinWidth),
     cardSurface: choice(SURFACES, r.cardSurface, d.cardSurface),
     // A stored custom id survives only while its record does.
@@ -372,3 +439,35 @@ export function normalizeSettings(stored: unknown): HomeCardsSettings {
   };
 }
 
+
+/** Read version 4 settings, translating older files in memory without writing them. */
+export function normalizeSettingsV4(stored: unknown): HomeCardsSettingsV4 {
+  const r = migrate(isObject(stored) ? stored : {});
+  const base = readSettings(r);
+  const isV4 = r.version === 4;
+  const fresh = stored === null || stored === undefined;
+  const readCardSections = (raw: unknown) => readSections(raw, (section, entry): SectionConfigV4 => {
+    const fallback = migrateSectionCardDesign(section, base);
+    if (fresh) fallback.picture = "automatic";
+    return {
+      ...section,
+      kind: isV4 && entry.kind === "today" ? "today" : section.kind,
+      card: normalizeSectionCardDesign(isV4 ? entry.card : undefined, fallback),
+      todayDateProperty: isV4 ? str(entry.todayDateProperty, "due").trim() || "due" : "due",
+    };
+  });
+  const defaultView = isV4
+    ? r.defaultView === "list" ? "list" : "overview"
+    : migratePageView(choice(VIEW_MODES, r.defaultView, "grid"));
+  return {
+    ...base,
+    version: 4,
+    sections: readCardSections(r.sections),
+    pages: readPages(r.pages, readCardSections),
+    defaultView,
+    imageProperties: isV4 && typeof r.imageProperties === "string"
+      ? base.imageProperties
+      : migratePictureProperties(base.imageProperties),
+    webImages: isV4 && r.webImages === true,
+  };
+}

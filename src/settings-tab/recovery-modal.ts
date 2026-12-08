@@ -1,5 +1,5 @@
 import { Modal, Notice, Setting, type App } from "obsidian";
-import { describeRecovery, RECOVERY_NOTICE, REVIEW_SETTINGS, type RecoveryReview } from "../settings/recovery";
+import { describeRecovery, RECOVERY_NOTICE, RECOVERY_RESTORE_NOTICE, REVIEW_SETTINGS, type RecoveryReview } from "../settings/recovery";
 import type { SettingsStore } from "../settings/store";
 
 /** Compare and export both copies before explicitly keeping one. */
@@ -31,7 +31,10 @@ export class RecoveryModal extends Modal {
       contentEl.createEl("p", { text: "There are no copies waiting for review." });
       return;
     }
-    contentEl.createEl("p", { text: RECOVERY_NOTICE + " Home Cards will keep showing this device’s copy until you choose which to keep." });
+    contentEl.createEl("p", { text: review.restoreFirst
+      ? RECOVERY_RESTORE_NOTICE + " Home Cards is showing this device’s copy. Copy your settings below, then restore the synced file from a backup or sync history."
+      : RECOVERY_NOTICE + " Home Cards will keep showing this device’s copy until you choose which to keep."
+    });
     if (message) contentEl.createEl("p", { text: message, attr: { role: "status" } });
     const differences = describeRecovery(review);
     for (const group of differences) {
@@ -44,9 +47,11 @@ export class RecoveryModal extends Modal {
     const controls = contentEl.createDiv();
     new Setting(controls)
       .setName("Export copies")
-      .setDesc("Copy either version as JSON before choosing which to keep.")
+      .setDesc("Copy either version as JSON.")
       .addButton((button) => button.setButtonText("Copy this device’s version").onClick(() => void this.copy(review.settings)))
-      .addButton((button) => button.setButtonText("Copy incoming version").onClick(() => void this.copy(review.incoming)));
+      .addButton((button) => button.setButtonText(review.restoreFirst ? "Copy previous version" : "Copy incoming version")
+        .onClick(() => void this.copy(review.incoming)));
+    if (review.restoreFirst) return;
     new Setting(controls)
       .setName("Settings to keep")
       .setDesc("Your choice replaces the copy synced to your devices.")

@@ -146,6 +146,35 @@ test("blocked storage leaves the old file untouched and a failed first save can 
   assert.equal(restarted.settings.version, 4);
 });
 
+test("a truncated first migration keeps the original settings and the staged edits available after restart", async () => {
+  const h = harness(older);
+  const store = h.restart();
+  await store.load();
+  store.settings.greetingName = "An unsynced edit";
+  const damaged = { version: "partially written" };
+  h.interruptDisk(true, () => h.deliver(damaged));
+  await store.commit();
+
+  const reopened = h.restart();
+  await reopened.load();
+  const review = reopened.recoveryReview;
+  assert.ok(review?.restoreFirst);
+  assert.deepEqual(review.incoming, older);
+  assert.equal(reopened.settings.greetingName, "An unsynced edit");
+  h.interruptDisk(false);
+  assert.equal(await reopened.resolveRecovery(review, "device"), false);
+  assert.equal(h.saves, 0);
+  assert.deepEqual(h.saved, damaged);
+
+  h.deliver(older);
+  await reopened.reload();
+  assert.equal(reopened.recoveryReview, null);
+  assert.equal(reopened.settings.greetingName, "An unsynced edit");
+  await reopened.commit();
+  assert.equal(h.saves, 1);
+  assert.deepEqual(h.saved, { ...normalizeSettingsV4(older), greetingName: "An unsynced edit" });
+});
+
 test("an older device's offline save remains visible in the updated device's comparison", async () => {
   const offline = harness({ version: 3 }, false);
   const oldStore = offline.restart();

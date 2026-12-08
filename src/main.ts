@@ -35,7 +35,7 @@ import { TILES } from "./render/tiles.generated";
 import { normalizeFolderPath } from "./settings/folders";
 import { BACKGROUNDS, PATTERN_VEILS } from "./settings/schema";
 import { findPageByName, renamePageFolders, type PageRef } from "./settings/pages";
-import { RECOVERY_NOTICE, REVIEW_SETTINGS, SettingsRecovery, type RecoveryReview } from "./settings/recovery";
+import { RECOVERY_NOTICE, RECOVERY_RESTORE_NOTICE, REVIEW_SETTINGS, SettingsRecovery, type RecoveryReview } from "./settings/recovery";
 import { NEWER_SETTINGS_NOTICE, SettingsStore } from "./settings/store";
 import { PageService } from "./settings-tab/page-service";
 import { RecoveryModal } from "./settings-tab/recovery-modal";
@@ -393,7 +393,7 @@ export default class HomeCardsPlugin extends Plugin {
     this.recoveryNotice = null;
     if (!review || this.closing) return;
     const message = createFragment();
-    message.append(RECOVERY_NOTICE, " ");
+    message.append(review.restoreFirst ? RECOVERY_RESTORE_NOTICE : RECOVERY_NOTICE, " ");
     const button = message.createEl("button", { text: REVIEW_SETTINGS, attr: { type: "button" } });
     button.addEventListener("click", () => this.reviewSettings());
     this.recoveryNotice = new Notice(message, 0);

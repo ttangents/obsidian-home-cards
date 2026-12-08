@@ -238,7 +238,7 @@ export class SettingsStore implements SettingsAccess {
 
   private async resolveRecoveryNow(review: RecoveryReview, choice: "device" | "incoming"): Promise<boolean> {
     const recovery = this.options.recovery;
-    if (!recovery || review !== this.review || this.holds > 0) return false;
+    if (!recovery || review !== this.review || review.restoreFirst || this.holds > 0) return false;
     this.saving++;
     try {
       if (!(await this.stillCurrent(review.incoming, recovery))) return false;

@@ -13,6 +13,7 @@ const RECOVERY_KEY = "home-cards-settings-recovery";
 /** Wording shared by the notice, command and review. */
 export const RECOVERY_NOTICE = "Older settings arrived from another device.";
 export const REVIEW_SETTINGS = "Review settings";
+export const RECOVERY_RESTORE_NOTICE = "The synced settings file could not be read.";
 
 interface RecoverySnapshot {
   settings: HomeCardsSettingsV4;
@@ -27,6 +28,8 @@ export interface RecoveryReview {
   state: "review";
   settings: HomeCardsSettingsV4;
   incoming: unknown;
+  /** Copies can be exported, but the unreadable synced file must be restored first. */
+  restoreFirst?: true;
 }
 
 /** The settings the reader can show, and whether the synced file may be written. */
@@ -52,7 +55,9 @@ export interface RecoveryDifference {
   lines: string[];
 }
 
-function diffNamed<T>(device: Map<string, T>, incoming: Map<string, T>, labelOf: (value: T) => string): string[] {
+function diffNamed<T>(
+  device: Map<string, T>, incoming: Map<string, T>, labelOf: (value: T) => string, incomingLabel: string
+): string[] {
   const changes: string[] = [];
   for (const [id, value] of device) {
     const other = incoming.get(id);
@@ -64,7 +69,7 @@ function diffNamed<T>(device: Map<string, T>, incoming: Map<string, T>, labelOf:
     }
   }
   for (const [id, value] of incoming) {
-    if (!device.has(id)) changes.push(`Only in incoming settings: ${labelOf(value)}`);
+    if (!device.has(id)) changes.push(`Only in ${incomingLabel}: ${labelOf(value)}`);
   }
   return changes;
 }
@@ -83,10 +88,11 @@ export function describeRecovery(review: RecoveryReview): RecoveryDifference[] {
   if (settingsFileIdentity(Object.keys(marks.snoozed)) !== settingsFileIdentity(Object.keys(otherMarks.snoozed)) ||
     Object.entries(marks.snoozed).some(([path, date]) => otherMarks.snoozed[path] !== date)) other.push("snoozedNotes");
   if (settingsFileIdentity(marks.quiet) !== settingsFileIdentity(otherMarks.quiet)) other.push("quietNotes");
+  const incomingLabel = review.restoreFirst ? "previous settings" : "incoming settings";
   const groups = [
-    { label: "Pinned notes", lines: diffNamed(byPath(marks.pinned), byPath(otherMarks.pinned), (path) => path) },
-    { label: "Pages", lines: diffNamed(byId(pages), byId(otherPages), (page) => page.name) },
-    { label: "Home sections", lines: diffNamed(byId(sections), byId(otherSections), sectionTitle) },
+    { label: "Pinned notes", lines: diffNamed(byPath(marks.pinned), byPath(otherMarks.pinned), (path) => path, incomingLabel) },
+    { label: "Pages", lines: diffNamed(byId(pages), byId(otherPages), (page) => page.name, incomingLabel) },
+    { label: "Home sections", lines: diffNamed(byId(sections), byId(otherSections), sectionTitle, incomingLabel) },
     { label: "Other changes", lines: other.map((key) => key.replace(/[A-Z]/g, (letter) => " " + letter.toLowerCase())) },
   ];
   if (!groups[0].lines.length && settingsFileIdentity(marks.pinned) !== settingsFileIdentity(otherMarks.pinned)) {
@@ -144,8 +150,10 @@ export class SettingsRecovery {
     }
 
     if (version === "unreadable" || version === 4) {
-      if (local?.reviewedIncoming !== undefined) {
-        return { state: "review", settings: local.settings, incoming: local.reviewedIncoming };
+      const previous = local?.reviewedIncoming !== undefined
+        ? local.reviewedIncoming : this.previousMigrationFile(local?.migrationFrom);
+      if (local && previous !== undefined) {
+        return { state: "review", settings: local.settings, incoming: previous, restoreFirst: true };
       }
       return { state: "unreadable", settings: local?.settings ?? fallback };
     }
@@ -153,6 +161,15 @@ export class SettingsRecovery {
     if (!local) return { state: "ready", settings: fallback };
     if (local.migrationFrom === settingsFileIdentity(stored)) return { state: "ready", settings: local.settings };
     return { state: "review", settings: local.settings, incoming: stored };
+  }
+
+  private previousMigrationFile(identity: string | undefined): unknown {
+    if (identity === undefined) return undefined;
+    try {
+      return JSON.parse(identity) as unknown;
+    } catch {
+      return undefined;
+    }
   }
 
   private loadSnapshot(): RecoverySnapshot | null {

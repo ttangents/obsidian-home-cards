@@ -29,7 +29,6 @@
 import { normalizeSettings } from "./normalize";
 import { defaultSettings, SETTINGS_VERSION, type HomeCardsSettings } from "./schema";
 
-/** What the plugin tells the reader when the stored settings come from a newer Home Cards. */
 /** Told to the reader when the stored settings could not be read before a save. */
 export const UNREAD_SETTINGS_NOTICE =
   "Home Cards could not read its saved settings, so your change is not saved yet. It will try again the next time you change a setting.";
@@ -38,6 +37,7 @@ export const UNREAD_SETTINGS_NOTICE =
 export const UNREADABLE_VERSION_NOTICE =
   "Home Cards cannot read the version of its saved settings, so your change is not saved. Update Home Cards on every device that syncs this vault.";
 
+/** What the plugin tells the reader when the stored settings come from a newer Home Cards. */
 export const NEWER_SETTINGS_NOTICE =
   "Home Cards: your settings come from a newer version of Home Cards. Update Home Cards in Settings → Community plugins. Until then, changes made here are not saved.";
 
@@ -49,13 +49,14 @@ export function storedVersion(stored: unknown): number {
 }
 
 /**
- * The `version` that stored settings carry, for deciding whether this
- * build may save over them: 0 when they carry none (the oldest shape, or
- * no settings at all), or "unreadable" when the field is there but is
- * not a whole number of zero or more.
+ * The stored version for a save: 0 for absent settings or a legacy
+ * settings object without a version, "unreadable" for a malformed
+ * settings record or version.
  */
 export function versionForSave(stored: unknown): number | "unreadable" {
-  if (typeof stored !== "object" || stored === null || !("version" in stored)) return 0;
+  if (stored === null || stored === undefined) return 0;
+  if (typeof stored !== "object" || Array.isArray(stored)) return "unreadable";
+  if (!("version" in stored)) return 0;
   const version = stored.version;
   return typeof version === "number" && Number.isInteger(version) && version >= 0 ? version : "unreadable";
 }
@@ -218,7 +219,7 @@ export class SettingsStore implements SettingsAccess {
     const version = versionForSave(stored);
     if (version === "unreadable") {
       this.dirty = true;
-      this.options.onError?.("Home Cards: the stored settings carry a version this build cannot read, so the change is not saved", stored);
+      this.options.onError?.("Home Cards: could not read the stored settings version, so the change is not saved", undefined);
       this.options.onUnsaved?.(UNREADABLE_VERSION_NOTICE);
       return false;
     }

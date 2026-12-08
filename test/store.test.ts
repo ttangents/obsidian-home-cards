@@ -511,3 +511,22 @@ test("settings without a version still save, as the oldest shape", async () => {
   assert.equal(h.saves.length, 1);
   assert.equal(h.saves[0].greetingName, "Sam");
 });
+
+test("invalid settings records are preserved while an edit waits for a readable file", async () => {
+  for (const invalid of ["settings", 3, false, [{ version: 4 }]]) {
+    const h = harness({});
+    await h.store.load();
+    h.disk.data = invalid;
+    h.store.settings.greetingName = "Sam";
+    await h.store.commit();
+    assert.equal(h.saves.length, 0);
+    assert.deepEqual(h.disk.data, invalid);
+    assert.equal(h.store.pending, true);
+    assert.equal(h.store.settings.greetingName, "Sam");
+
+    h.disk.data = {};
+    await h.store.write();
+    assert.equal(h.saves.length, 1);
+    assert.equal(h.saves[0].greetingName, "Sam");
+  }
+});

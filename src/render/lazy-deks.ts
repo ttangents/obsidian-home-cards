@@ -14,6 +14,19 @@ export function observeDeks(
   root: HTMLElement,
   fill: (path: string, el: HTMLElement) => void
 ): () => void {
+  const deks = dekObserver(fill);
+  deks.watch(root);
+  return deks.dispose;
+}
+
+/**
+ * The same, for cards drawn after the observer starts: `watch` each
+ * element as it is drawn.
+ */
+export function dekObserver(fill: (path: string, el: HTMLElement) => void): {
+  watch: (el: HTMLElement) => void;
+  dispose: () => void;
+} {
   const observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
@@ -27,8 +40,11 @@ export function observeDeks(
     // Start one viewport early so the text is there on arrival.
     { root: null, rootMargin: "100% 0px" }
   );
-  for (const el of Array.from(root.querySelectorAll<HTMLElement>("[data-hc-dek-path]"))) {
-    observer.observe(el);
-  }
-  return () => observer.disconnect();
+  return {
+    watch: (el) => {
+      if (el.dataset.hcDekPath) observer.observe(el);
+      for (const dek of Array.from(el.querySelectorAll<HTMLElement>("[data-hc-dek-path]"))) observer.observe(dek);
+    },
+    dispose: () => observer.disconnect(),
+  };
 }

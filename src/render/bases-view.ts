@@ -3,7 +3,8 @@
  *
  * The query (filters, formulas, sort, groupBy, limit) stays in Bases;
  * this view draws the result as cards, one section per group. A query can
- * return any number of entries, so deks load lazily as cards approach the
+ * return any number of entries, so cards are built and drawn in batches
+ * as the reader scrolls (D36), and deks load lazily as cards approach the
  * viewport, through the plugin's shared dek cache.
  *
  * The view's own options (layout and picture) are offered in the view's
@@ -26,6 +27,7 @@ import {
 } from "obsidian";
 import { baseFields } from "../compose/base-fields";
 import { basesFoldKey, basesOptionsMenu, toggleFold, viewOptions } from "../compose/bases-options";
+import { BatchLoader } from "../compose/batches";
 import { imageUrlFor } from "../compose/vault";
 import { buildCard, type CardContext, type CardItem } from "../compose/card";
 import type { DekCache } from "../compose/dek-cache";
@@ -34,8 +36,8 @@ import { applyAppearance } from "./appearance";
 import { cardActions, type MarkActions } from "./actions";
 import type { BackgroundStore } from "./backgrounds";
 import type { TypifyIcons } from "./legacy-typify";
-import { renderSection, settleDek, type CardActions } from "./card";
-import { observeDeks } from "./lazy-deks";
+import { appendCards, renderSection, settleDek, type CardActions } from "./card";
+import { dekObserver } from "./lazy-deks";
 
 export const BASES_VIEW_ID = "home-cards";
 
@@ -59,7 +61,8 @@ class HomeCardsBasesView extends BasesView {
   private readonly root: HTMLElement;
   /** Invalidates async renders that land after newer data or an unload. */
   private generation = 0;
-  private disposeObserver: (() => void) | null = null;
+  /** Stops this render's batches and observers; replaced on every render. */
+  private stopRender: (() => void) | null = null;
   /** Holds the hover preview Obsidian opens for a card. */
   private readonly hover: HoverParent = { hoverPopover: null };
   private readonly actions: CardActions;
@@ -85,7 +88,7 @@ class HomeCardsBasesView extends BasesView {
 
   onunload(): void {
     this.generation++;
-    this.stopObserving();
+    this.stopRendering();
     this.root.remove();
   }
 
@@ -95,7 +98,7 @@ class HomeCardsBasesView extends BasesView {
    */
   onDataUpdated(): void {
     const token = ++this.generation;
-    this.stopObserving();
+    this.stopRendering();
 
     // onDataUpdated is synchronous by contract. The async tail checks
     // the token after every await and catches its own failures, so an
@@ -120,7 +123,6 @@ class HomeCardsBasesView extends BasesView {
     if (!this.hasData()) return;
     const { app, services } = this;
     const settings = services.store.settings;
-    const groups = this.data.groupedData;
     const order = this.config.getOrder();
     const options = viewOptions(this.config);
     const pictures = options.imageProperty ?? settings.imageProperties;
@@ -136,12 +138,55 @@ class HomeCardsBasesView extends BasesView {
       imageUrl: (file, cache) => imageUrlFor(app, file, cache, pictures),
       icons: await services.icons.for(settings),
     };
-    const sections = await Promise.all(
-      groups.map(async (group) => ({
-        title: group.hasKey() ? (group.key?.toString() ?? "") : "",
-        cards: await Promise.all(group.entries.map(async (entry) => this.withFields(await buildCard(ctx, entry.file), entry, order))),
-      }))
+    // A newer render may have started while the icons loaded.
+    if (token !== this.generation) return;
+    const groups = this.data.groupedData.map((group) => ({
+      title: group.hasKey() ? (group.key?.toString() ?? "") : "",
+      entries: group.entries,
+    }));
+
+    // Sections are drawn off-page with the first batch, then swapped in
+    // at once, so an earlier result stays on screen until then.
+    const frame = createDiv();
+    const place = this.place();
+    const folded = new Set(this.folds());
+    const sections = groups.map(({ title, entries }) => {
+      const key = basesFoldKey(place, this.config.name, title);
+      return renderSection(frame, title, [], settings, this.actions, {
+        count: entries.length,
+        fold: { collapsed: folded.has(key), onToggle: (collapsed) => this.rememberFold(key, collapsed) },
+      });
+    });
+    const deks = dekObserver((path, el) => {
+      const file = app.vault.getFileByPath(path);
+      if (!file) return;
+      void services.dekCache.get(app, file, services.store.settings).then((dek) => {
+        if (token === this.generation) settleDek(el, dek);
+      });
+    });
+    const loader = new BatchLoader(
+      groups,
+      async (entry: BasesEntry) => this.withFields(await buildCard(ctx, entry.file), entry, order),
+      (group, first, cards) => {
+        for (const el of appendCards(sections[group], cards, settings, this.actions, first)) deks.watch(el);
+      }
     );
+    const sentinel = frame.createDiv({ cls: "hc-batch-sentinel" });
+    const more = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        void this.loadMore(loader, token, sentinel, more);
+      },
+      // Build one screen ahead, as deks load.
+      { root: null, rootMargin: "100% 0px" }
+    );
+    this.stopRender = () => {
+      loader.cancel();
+      more.disconnect();
+      deks.dispose();
+    };
+
+    await loader.next();
     if (token !== this.generation) return;
 
     const root = this.root;
@@ -149,22 +194,25 @@ class HomeCardsBasesView extends BasesView {
     applyAppearance(root, settings, services.backgrounds);
     root.dataset.view = options.layout;
     this.renderBar(root);
-    const place = this.place();
-    const folded = new Set(this.folds());
-    for (const { title, cards } of sections) {
-      const key = basesFoldKey(place, this.config.name, title);
-      renderSection(root, title, cards, settings, this.actions, {
-        fold: { collapsed: folded.has(key), onToggle: (collapsed) => this.rememberFold(key, collapsed) },
-      });
-    }
+    root.append(...Array.from(frame.childNodes));
+    if (!loader.done) more.observe(sentinel);
+  }
 
-    this.disposeObserver = observeDeks(root, (path, el) => {
-      const file = app.vault.getFileByPath(path);
-      if (!file) return;
-      void services.dekCache.get(app, file, services.store.settings).then((dek) => {
-        if (token === this.generation) settleDek(el, dek);
-      });
-    });
+  /**
+   * The next batch, when the sentinel below the cards comes within a
+   * screen. Observing afresh after each batch asks again whether the
+   * sentinel, now lower, is still that close.
+   */
+  private async loadMore(loader: BatchLoader<BasesEntry, CardItem>, token: number, sentinel: HTMLElement, more: IntersectionObserver): Promise<void> {
+    try {
+      more.unobserve(sentinel);
+      const remaining = await loader.next();
+      if (token !== this.generation) return;
+      if (remaining) more.observe(sentinel);
+      else sentinel.remove();
+    } catch (err) {
+      console.error("Home Cards: could not build more cards", err);
+    }
   }
 
   /**
@@ -215,9 +263,9 @@ class HomeCardsBasesView extends BasesView {
     this.app.saveLocalStorage(FOLDS_KEY, toggleFold(this.folds(), key, collapsed));
   }
 
-  private stopObserving(): void {
-    this.disposeObserver?.();
-    this.disposeObserver = null;
+  private stopRendering(): void {
+    this.stopRender?.();
+    this.stopRender = null;
   }
 }
 

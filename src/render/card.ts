@@ -250,6 +250,11 @@ function renderCard(
 export interface SectionOptions {
   /** Shown in place of the grid when the section has no cards. */
   emptyText?: string;
+  /**
+   * The heading's count when cards are drawn later in batches (see
+   * appendCards); by default the number of cards given.
+   */
+  count?: number;
   /** Held-back cards, rendered hidden after the visible ones. */
   more?: readonly CardItem[];
   /** Makes the heading fold the section; called with the new state. */
@@ -291,7 +296,7 @@ export function renderSection(
   actions: CardActions,
   options: SectionOptions = {}
 ): HTMLElement {
-  const { emptyText = "", more = [], fold, paging, menuContext = {}, create, dragId, drop, style } = options;
+  const { emptyText = "", more = [], count = cards.length, fold, paging, menuContext = {}, create, dragId, drop, style } = options;
   const section = parent.createDiv({ cls: "hc-section" });
   if (style) {
     section.dataset.kind = style.kind;
@@ -299,7 +304,7 @@ export function renderSection(
   }
   section.dataset.hcVisible = String(cards.length);
 
-  if (title) renderHead(section, title, cards.length, fold, create);
+  if (title) renderHead(section, title, count, fold, create);
   if (drop && dragId) acceptDrops(section, dragId, drop);
 
   if (!cards.length && !more.length && emptyText) {
@@ -316,6 +321,25 @@ export function renderSection(
     pagingButton(row, "hc-less", "Show fewer", "chevron-up", paging.fewer);
   }
   return section;
+}
+
+/**
+ * Draw cards at the end of a section rendered earlier, numbering them on
+ * from `first`. Returns the new cards.
+ */
+export function appendCards(
+  section: HTMLElement,
+  cards: readonly CardItem[],
+  opts: CardOptions,
+  actions: CardActions,
+  first: number
+): HTMLElement[] {
+  const grid = section.querySelector<HTMLElement>(":scope > .hc-grid") ?? section.createDiv({ cls: "hc-grid" });
+  return cards.map((card, i) => {
+    const el = renderCard(grid, card, opts, actions, {}, null);
+    el.dataset.hcIndex = String(first + i);
+    return el;
+  });
 }
 
 function pagingButton(row: HTMLElement, cls: string, text: string, icon: string, run: () => void): void {

@@ -55,9 +55,14 @@ test("the remembered folds stay within their limit, the oldest going first", () 
   assert.equal(kept[kept.length - 1], "new");
 });
 
-test("the Bases view reads its options and never writes the base's configuration", () => {
-  const source = readFileSync("src/render/bases-view.ts", "utf8");
-  assert.doesNotMatch(source, /\.config\.set\(/);
+test("the Bases view reads its options and never writes the base or any file", () => {
+  // A guard on the source: the byte-for-byte check of a .base file needs
+  // Obsidian itself (see Roadmap r14).
+  for (const file of ["src/render/bases-view.ts", "src/compose/bases-options.ts", "src/compose/batches.ts"]) {
+    const source = readFileSync(file, "utf8");
+    assert.doesNotMatch(source, /\.config\.set\(/, file);
+    assert.doesNotMatch(source, /\bvault\.(modify|process|create|append|delete|rename|trash)|adapter\.|fileManager\./, file);
+  }
 });
 
 const config = (stored: Record<string, unknown>) => ({

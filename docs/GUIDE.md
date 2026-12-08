@@ -44,7 +44,7 @@ You decide how long a note sits untouched before Rediscover offers it, in Settin
 
 ### What a card shows
 
-Choose a **Card design** in the section editor. The preview uses a note from your vault.
+Choose a **Card design** in the section editor. The preview uses a note from your vault. Under **Cards → Default card design**, choose the design and summary length a new section starts with.
 
 - **Summary** puts the title and text first, with an optional small picture.
 - **Cover** puts the picture above the title and details.
@@ -151,7 +151,7 @@ Turn either plugin off, and these extras step aside while both plugins keep work
 
 ### Typify
 
-With the [Typify](https://community.obsidian.md/plugins/typify) plugin, set Cards → Glyph to "Icon from Typify", and each card shows the icon for its note's type. Home Cards reads Typify's settings file only while this option is on. Without Typify, the glyph falls back to each note's initial.
+With the [Typify](https://community.obsidian.md/plugins/typify) plugin, set **Cards → Default card design → Picture stand-in** to **Icon from Typify**. The note type supplies the icon when a card has no picture. Home Cards reads Typify's settings file only while this option is on. Without Typify, the glyph falls back to each note's initial.
 
 ## Settings
 
@@ -160,7 +160,7 @@ You can find every setting with Obsidian's settings search.
 - General: whether the home page opens at startup, the layout it opens in, whether a note may appear in more than one section, and how long a note sits untouched before Rediscover offers it. This is also where you clear snoozes and passed-over notes, turn update announcements on or off, and open What's new.
 - Sections: your sections, in page order. Drag a row to move it, flip its toggle to show or hide it, and press its pencil to edit its source, card count, filters, conditions, sort order and card design. The copy button next to the pencil adds a duplicate of the section below it.
 - Pages: the pages you made. Each row opens its page, or edits its name, what it is about, and whether it has sections of its own. Every folder has a page already, and a folder gets a row here only after you customize its page.
-- Cards: the corner glyph, the type label and the property it reads, the image properties, tags, the opening sentence and its length, and file size.
+- Cards: the default design for new sections, common card details and the properties Home Cards checks for pictures.
 - Card text: the summary property, and the opening phrases and title prefixes Home Cards skips when it picks a card's first sentence.
 - Appearance: minimum card width, card surface and background pattern.
 - Your backgrounds: the images you added, each with a name and a fade. Deleting a row deletes its stored copy too.

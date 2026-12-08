@@ -24,6 +24,7 @@ import {
   BACKGROUND_FITS,
   BACKGROUNDS,
   CARD_DESIGNS,
+  CARD_DESIGN_SETTINGS_VERSION,
   CARD_IMAGES,
   CARD_PICTURE_FITS,
   CARD_PICTURE_SHAPES,
@@ -43,6 +44,7 @@ import {
   SETTINGS_VERSION,
   SURFACES,
   VIEW_MODES,
+  type CardDefaults,
   type Condition,
   type CustomBackground,
   type HomeCardsSettings,
@@ -172,7 +174,22 @@ export function migrateSectionCardDesign(
   };
 }
 
-/** New or generated sections use the same defaults as sections read from older files. */
+/** The starting design for new sections, preserving the old global summary preference. */
+export function cardDefaultsOf(settings: Pick<HomeCardsSettings, "cardDefaults" | "showDeks" | "dekLines">): CardDefaults {
+  return settings.cardDefaults ?? { design: "summary", summaryLines: settings.showDeks ? settings.dekLines : 0 };
+}
+
+/** A new section takes its own copy of the current card design defaults. */
+export function newCardSection(settings: HomeCardsSettings): SectionConfig {
+  const section = blankSection({ id: newSectionId() });
+  const card = {
+    ...migrateSectionCardDesign({ image: "thumbnail", fields: [] }, settings),
+    ...cardDefaultsOf(settings),
+  };
+  return { ...section, image: cardImageOf(card), card };
+}
+
+/** A generated section still uses its declared picture slot and fields. */
 export function sectionCardDesign(section: SectionConfig, settings: HomeCardsSettings): SectionCardDesign {
   return section.card ?? migrateSectionCardDesign(section, settings);
 }
@@ -455,8 +472,9 @@ function readSettings(r: Raw): Omit<HomeCardsSettings, "version" | "sections" | 
 export function normalizeSettingsV4(stored: unknown): HomeCardsSettingsV4 {
   const r = migrate(isObject(stored) ? stored : {});
   const base = readSettings(r);
-  const isV4 = r.version === 4;
+  const isV4 = r.version === CARD_DESIGN_SETTINGS_VERSION;
   const fresh = stored === null || stored === undefined;
+  const cardDefaults = readCardDefaults(isV4 ? r.cardDefaults : undefined, cardDefaultsOf(base));
   const readCardSections = (raw: unknown) => readSections(raw, (section, entry): SectionConfigV4 => {
     const fallback = migrateSectionCardDesign(section, base);
     if (fresh) fallback.picture = "automatic";
@@ -472,13 +490,22 @@ export function normalizeSettingsV4(stored: unknown): HomeCardsSettingsV4 {
     : migratePageView(choice(VIEW_MODES, r.defaultView, "grid"));
   return {
     ...base,
-    version: 4,
+    version: CARD_DESIGN_SETTINGS_VERSION,
     sections: readCardSections(r.sections),
     pages: readPages(r.pages, readCardSections),
     defaultView,
+    cardDefaults,
     imageProperties: isV4 && typeof r.imageProperties === "string"
       ? base.imageProperties
       : migratePictureProperties(base.imageProperties),
     webImages: isV4 && r.webImages === true,
+  };
+}
+
+function readCardDefaults(raw: unknown, fallback: CardDefaults): CardDefaults {
+  const data = isObject(raw) ? raw : {};
+  return {
+    design: choice(CARD_DESIGNS, data.design, fallback.design),
+    summaryLines: int(data.summaryLines, fallback.summaryLines, { min: 0, max: LIMITS.dekLines.max }),
   };
 }

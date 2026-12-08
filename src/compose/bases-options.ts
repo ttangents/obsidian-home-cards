@@ -10,7 +10,7 @@
  */
 
 import type { BasesAllOptions, BasesViewConfig } from "obsidian";
-import { migrateSectionCardDesign } from "../settings/normalize";
+import { cardDefaultsOf, migrateSectionCardDesign } from "../settings/normalize";
 import {
   CARD_DESIGNS,
   CARD_PICTURE_FITS,
@@ -98,6 +98,7 @@ export function basesCardDesign(config: OptionsSource, settings: HomeCardsSettin
   return {
     ...old,
     design,
+    summaryLines: cardDefaultsOf(settings).summaryLines,
     picture: pick(PICTURE_SOURCES, config.get("pictureSource"), "automatic"),
     pictureFit: pick(CARD_PICTURE_FITS, config.get("pictureFit"), old.pictureFit),
     pictureShape: pick(CARD_PICTURE_SHAPES, config.get("pictureShape"), old.pictureShape),

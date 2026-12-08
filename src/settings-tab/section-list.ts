@@ -8,7 +8,8 @@
  */
 
 import { Setting } from "obsidian";
-import { blankSection, duplicateSection, newSectionId, sectionTitle, type SectionConfig } from "../settings/schema";
+import { newCardSection } from "../settings/normalize";
+import { duplicateSection, sectionTitle, type SectionConfig } from "../settings/schema";
 import { SectionModal, type EditorContext } from "./section-modal";
 import { sectionSummary } from "./widgets";
 
@@ -72,7 +73,7 @@ export function renderSectionList(
   });
   new Setting(el).addButton((b) =>
     b.setButtonText("Add section").onClick(() => {
-      const cfg: SectionConfig = blankSection({ id: newSectionId() });
+      const cfg = newCardSection(context.store.settings);
       sections.push(cfg);
       changed();
       redraw();

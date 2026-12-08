@@ -16,7 +16,7 @@
  */
 
 import type { App, TFile } from "obsidian";
-import type { HomeCardsSettings } from "../settings/schema";
+import { CARD_DESIGN_SETTINGS_VERSION, type HomeCardsSettings } from "../settings/schema";
 import { dekSignature, extractDek } from "./text";
 
 export class DekCache {
@@ -26,7 +26,10 @@ export class DekCache {
   constructor(private readonly capacity = 500) {}
 
   get(app: App, file: TFile, settings: HomeCardsSettings): Promise<string> {
-    const signature = dekSignature(settings);
+    // A version 4 section requests a summary only when its own design shows one.
+    const extraction = settings.version === CARD_DESIGN_SETTINGS_VERSION && !settings.showDeks
+      ? { ...settings, showDeks: true } : settings;
+    const signature = dekSignature(extraction);
     if (signature !== this.signature) {
       this.entries.clear();
       this.signature = signature;
@@ -40,7 +43,7 @@ export class DekCache {
     }
 
     // A failed read caches as "", never as a rejected Promise.
-    const dek = extractDek(app, file, app.metadataCache.getFileCache(file), settings).catch(
+    const dek = extractDek(app, file, app.metadataCache.getFileCache(file), extraction).catch(
       () => ""
     );
     this.entries.set(file.path, { mtime: file.stat.mtime, dek });

@@ -219,6 +219,9 @@ export interface SectionCardDesign {
   summaryLines: number;
 }
 
+/** The starting design and summary length for new sections. */
+export type CardDefaults = Pick<SectionCardDesign, "design" | "summaryLines">;
+
 /** Overview follows each section's design. List temporarily uses rows. */
 export type PageView = "overview" | "list";
 
@@ -424,15 +427,11 @@ export function emptyMarks(): NoteMarks {
   return { pinned: [], snoozed: {}, quiet: [] };
 }
 
-/**
- * The shape of data.json this build writes. normalize.ts reads every older
- * shape; the number lets a future migration tell shapes apart without
- * guessing from keys. 1 is every release before the number was stored.
- * Raise it with every new stored key or meaning: a build that finds a
- * higher number loads the settings read-only rather than drop what it
- * does not know (see store.ts).
- */
+/** The last settings version written before the card design migration. */
 export const SETTINGS_VERSION = 3;
+
+/** The current settings version, written through the recovery-aware store. */
+export const CARD_DESIGN_SETTINGS_VERSION = 4;
 
 export interface HomeCardsSettings {
   version: number;
@@ -459,6 +458,7 @@ export interface HomeCardsSettings {
   defaultView: ViewMode | PageView;
   cardMinWidth: number;
   cardSurface: Surface;
+  cardDefaults?: CardDefaults;
   /** A built-in `Background` id, or the id of a custom background. */
   background: string;
   customBackgrounds: CustomBackground[];
@@ -500,10 +500,11 @@ export interface NamedPageV4 extends Omit<NamedPage, "sections"> {
 
 /** The version 4 format, staged until the recovery path can protect its writes. */
 export interface HomeCardsSettingsV4 extends HomeCardsSettings {
-  version: 4;
+  version: typeof CARD_DESIGN_SETTINGS_VERSION;
   sections: SectionConfigV4[];
   pages: NamedPageV4[];
   defaultView: PageView;
+  cardDefaults: CardDefaults;
   webImages: boolean;
 }
 

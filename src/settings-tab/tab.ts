@@ -6,8 +6,7 @@
  * Controls bind to settings keys. `getControlValue` and `setControlValue`
  * route every read and write through this tab: writes go through the
  * store's `touch()`, which saves once a burst of edits stops and redraws
- * open views. One key is virtual: the glyph dropdown (`GLYPH`) stands
- * for two stored flags.
+ * open views. Virtual keys bind to the card defaults and picture stand-in.
  *
  * Sections are a list: each row carries its visibility toggle, an edit
  * button that opens the section editor, a delete button and a drag
@@ -20,21 +19,20 @@ import { PluginSettingTab, type EventRef, type Plugin, type Setting, type Settin
 import { chooseImage, type BackgroundStore } from "../render/backgrounds";
 import type { PageActions } from "../render/page-actions";
 import { renderBackgroundPicker } from "../render/swatches";
+import { cardDefaultsOf, newCardSection } from "../settings/normalize";
 import { scopeSummary } from "../settings/pages";
 import {
   BACKGROUND_FITS,
-  blankSection,
+  CARD_DESIGNS,
   defaultSettings,
   duplicateSection,
   isChoice,
   labelOf,
   LIMITS,
-  newSectionId,
   sectionTitle,
   SURFACES,
   VIEW_MODES,
   type HomeCardsSettings,
-  type SectionConfig,
 } from "../settings/schema";
 import type { SettingsAccess } from "../settings/store";
 import { BackgroundModal } from "./background-modal";
@@ -43,7 +41,7 @@ import { SectionModal, type EditorContext } from "./section-modal";
 import { choiceOptions, sectionSummary } from "./widgets";
 
 /** Settings no control binds to: lists and editors of their own, and records the plugin keeps. */
-const COLLECTIONS = ["version", "sections", "pages", "marks", "customBackgrounds", "lastShownVersion"] as const;
+const COLLECTIONS = ["version", "sections", "pages", "marks", "customBackgrounds", "lastShownVersion", "cardDefaults"] as const;
 
 /** Settings a control binds to directly. */
 type ScalarKey = Exclude<keyof HomeCardsSettings, (typeof COLLECTIONS)[number]>;
@@ -67,7 +65,11 @@ const TEXT_RULES: Partial<Record<ScalarKey, (typed: string) => string>> = {
 
 /** The glyph dropdown stands for two stored flags. */
 const GLYPH = "glyph";
-const GLYPH_OPTIONS = { off: "None", letter: "Initial letter", typify: "Icon from Typify" };
+const GLYPH_OPTIONS = { letter: "Note initial", typify: "Icon from Typify" };
+const DEFAULT_DESIGN = "defaultCardDesign";
+const DEFAULT_SUMMARY_LINES = "defaultCardSummaryLines";
+const SUMMARY_LINES = Object.fromEntries(Array.from({ length: LIMITS.dekLines.max + 1 }, (_, lines) =>
+  [String(lines), lines ? String(lines) : "None"]));
 
 /** What the settings tab uses from the rest of the plugin; main.ts supplies it. */
 export interface SettingsTabServices {
@@ -107,7 +109,9 @@ export class HomeCardsSettingTab extends PluginSettingTab {
 
   getControlValue(key: string): unknown {
     const s = this.store.settings;
-    if (key === GLYPH) return !s.showGlyph ? "off" : s.typifyIcons ? "typify" : "letter";
+    if (key === GLYPH) return s.showGlyph && s.typifyIcons ? "typify" : "letter";
+    if (key === DEFAULT_DESIGN) return cardDefaultsOf(s).design;
+    if (key === DEFAULT_SUMMARY_LINES) return String(cardDefaultsOf(s).summaryLines);
     if (key === "defaultView") return s.defaultView === "list" || s.defaultView === "rows" ? "rows" : "grid";
     return isScalarKey(key) ? s[key] : undefined;
   }
@@ -115,8 +119,15 @@ export class HomeCardsSettingTab extends PluginSettingTab {
   setControlValue(key: string, value: unknown): void {
     const s = this.store.settings;
     if (key === GLYPH) {
-      s.showGlyph = value !== "off";
+      if (value !== "letter" && value !== "typify") return;
+      s.showGlyph = true;
       s.typifyIcons = value === "typify";
+    } else if (key === DEFAULT_DESIGN) {
+      if (!isChoice(CARD_DESIGNS, value)) return;
+      s.cardDefaults = { ...cardDefaultsOf(s), design: value };
+    } else if (key === DEFAULT_SUMMARY_LINES) {
+      if (typeof value !== "string" || !Object.prototype.hasOwnProperty.call(SUMMARY_LINES, value)) return;
+      s.cardDefaults = { ...cardDefaultsOf(s), summaryLines: Number(value) };
     } else if (isScalarKey(key)) {
       const next = coerce(key, value, s[key]);
       if (next === undefined) return;
@@ -245,7 +256,7 @@ export class HomeCardsSettingTab extends PluginSettingTab {
       addItem: {
         name: "Add section",
         action: () => {
-          const cfg: SectionConfig = blankSection({ id: newSectionId() });
+          const cfg = newCardSection(this.store.settings);
           this.store.settings.sections.push(cfg);
           void this.restructure();
           this.editSection(cfg.id);
@@ -354,56 +365,64 @@ export class HomeCardsSettingTab extends PluginSettingTab {
       heading: "Cards",
       items: [
         {
-          name: "Glyph",
-          desc: "A mark in the corner of each card. Typify icons need the Typify plugin; types without one keep the letter.",
-          control: { type: "dropdown", key: GLYPH, options: GLYPH_OPTIONS },
-        },
-        {
-          name: "Type label",
-          desc: "Show the note's type as the first pill on each card.",
-          control: { type: "toggle", key: "showRubric" },
-        },
-        {
-          name: "Type property",
-          desc: "The property that holds each note's type.",
-          control: { type: "text", key: "typeProperty", placeholder: DEFAULTS.typeProperty },
-          visible: () => s.showRubric,
-        },
-        {
-          name: "Type label in accent color",
-          desc: "Off uses the theme's muted text color.",
-          control: { type: "toggle", key: "accentRubrics" },
-          visible: () => s.showRubric,
+          type: "page",
+          name: "Default card design",
+          desc: "Choose how new sections start and how cards show labels and picture stand-ins.",
+          displayValue: () => labelOf(CARD_DESIGNS, cardDefaultsOf(this.store.settings).design),
+          items: [
+            {
+              name: "Design",
+              desc: "New sections start with this design. Edit a section to change its design.",
+              control: { type: "dropdown", key: DEFAULT_DESIGN, options: choiceOptions(CARD_DESIGNS) },
+            },
+            {
+              name: "Summary lines",
+              desc: "Used by new sections and named designs in Bases.",
+              control: { type: "dropdown", key: DEFAULT_SUMMARY_LINES, options: SUMMARY_LINES },
+            },
+            {
+              name: "Picture stand-in",
+              desc: "Show the note's initial when a picture is missing, or its type icon if Typify supplies one.",
+              control: { type: "dropdown", key: GLYPH, options: GLYPH_OPTIONS },
+            },
+            {
+              name: "Type label",
+              desc: "Show the note's type as the first pill on Summary and Cover cards.",
+              control: { type: "toggle", key: "showRubric" },
+            },
+            {
+              name: "Type property",
+              desc: "The property that holds each note's type.",
+              control: { type: "text", key: "typeProperty", placeholder: DEFAULTS.typeProperty },
+              visible: () => s.showRubric || s.typifyIcons,
+            },
+            {
+              name: "Type label in accent color",
+              desc: "Off uses the theme's muted text color.",
+              control: { type: "toggle", key: "accentRubrics" },
+              visible: () => s.showRubric,
+            },
+            {
+              name: "Tags",
+              desc: "Frontmatter tags first, then inline tags.",
+              control: { type: "toggle", key: "showTags" },
+            },
+            {
+              name: "Tags per card",
+              control: { type: "slider", key: "maxTags", min: LIMITS.maxTags.min, max: LIMITS.maxTags.max, step: 1 },
+              visible: () => s.showTags,
+            },
+            {
+              name: "File size in the footer",
+              desc: "Adds each note's size at the end of its card's footer.",
+              control: { type: "toggle", key: "showFileSize" },
+            },
+          ],
         },
         {
           name: "Image properties",
-          desc: "Properties that name a card's image, in order of preference, separated by commas. Sections choose whether to show images.",
-          control: { type: "text", key: "imageProperties", placeholder: DEFAULTS.imageProperties },
-        },
-        {
-          name: "Tags",
-          desc: "Frontmatter tags first, then inline tags.",
-          control: { type: "toggle", key: "showTags" },
-        },
-        {
-          name: "Tags per card",
-          control: { type: "slider", key: "maxTags", min: LIMITS.maxTags.min, max: LIMITS.maxTags.max, step: 1 },
-          visible: () => s.showTags,
-        },
-        {
-          name: "Opening sentence",
-          desc: "The note's first sentence of prose, or its summary property.",
-          control: { type: "toggle", key: "showDeks" },
-        },
-        {
-          name: "Lines of the opening sentence",
-          control: { type: "slider", key: "dekLines", min: LIMITS.dekLines.min, max: LIMITS.dekLines.max, step: 1 },
-          visible: () => s.showDeks,
-        },
-        {
-          name: "File size in the footer",
-          desc: "Adds each note's size at the end of its card's footer.",
-          control: { type: "toggle", key: "showFileSize" },
+          desc: "Properties that name a card's image, in order of preference, separated by commas.",
+          control: { type: "text", key: "imageProperties", placeholder: "cover, image, banner" },
         },
       ],
     };

@@ -5,7 +5,7 @@
 
 import type { App } from "obsidian";
 import { normalizeSettingsV4 } from "./normalize";
-import { sectionTitle, type HomeCardsSettingsV4 } from "./schema";
+import { CARD_DESIGN_SETTINGS_VERSION, sectionTitle, type HomeCardsSettingsV4 } from "./schema";
 import { settingsFileIdentity, versionForSave } from "./file-version";
 
 const RECOVERY_KEY = "home-cards-settings-recovery";
@@ -43,7 +43,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 function hasV4Settings(value: unknown): boolean {
-  return isObject(value) && value.version === 4 && Array.isArray(value.sections) && value.sections.length > 0 &&
+  return isObject(value) && value.version === CARD_DESIGN_SETTINGS_VERSION && Array.isArray(value.sections) && value.sections.length > 0 &&
     Array.isArray(value.pages) && isObject(value.marks) && Array.isArray(value.marks.pinned) &&
     Array.isArray(value.marks.quiet) && isObject(value.marks.snoozed) &&
     typeof value.webImages === "boolean" && (value.defaultView === "overview" || value.defaultView === "list");
@@ -108,7 +108,7 @@ export class SettingsRecovery {
   /** Adopt readable version 4 data, or keep showing the private copy when older data returns. */
   read(stored: unknown): RecoveryResult {
     const result = this.assess(stored);
-    if (result.state !== "ready" || versionForSave(stored) !== 4) return result;
+    if (result.state !== "ready" || versionForSave(stored) !== CARD_DESIGN_SETTINGS_VERSION) return result;
     return this.saveSnapshot(result.settings);
   }
 
@@ -116,7 +116,8 @@ export class SettingsRecovery {
   prepareSave(stored: unknown, settings: HomeCardsSettingsV4): RecoveryResult {
     const result = this.assess(stored);
     if (result.state !== "ready") return result;
-    return this.saveSnapshot(settings, versionForSave(stored) === 4 ? undefined : settingsFileIdentity(stored));
+    const previous = versionForSave(stored) === CARD_DESIGN_SETTINGS_VERSION ? undefined : settingsFileIdentity(stored);
+    return this.saveSnapshot(settings, previous);
   }
 
   /** Keep a pending local edit private while the incoming version is being reviewed. */
@@ -137,7 +138,7 @@ export class SettingsRecovery {
 
   private assess(stored: unknown): RecoveryResult {
     const version = versionForSave(stored);
-    if (version === 4 && hasV4Settings(stored)) {
+    if (version === CARD_DESIGN_SETTINGS_VERSION && hasV4Settings(stored)) {
       return { state: "ready", settings: normalizeSettingsV4(stored) };
     }
 
@@ -149,7 +150,7 @@ export class SettingsRecovery {
       return { state: "local-unavailable", settings: fallback };
     }
 
-    if (version === "unreadable" || version === 4) {
+    if (version === "unreadable" || version === CARD_DESIGN_SETTINGS_VERSION) {
       const previous = local?.reviewedIncoming !== undefined
         ? local.reviewedIncoming : this.previousMigrationFile(local?.migrationFrom);
       if (local && previous !== undefined) {
@@ -157,7 +158,7 @@ export class SettingsRecovery {
       }
       return { state: "unreadable", settings: local?.settings ?? fallback };
     }
-    if (version > 4) return { state: "newer", settings: local?.settings ?? fallback };
+    if (version > CARD_DESIGN_SETTINGS_VERSION) return { state: "newer", settings: local?.settings ?? fallback };
     if (!local) return { state: "ready", settings: fallback };
     if (local.migrationFrom === settingsFileIdentity(stored)) return { state: "ready", settings: local.settings };
     return { state: "review", settings: local.settings, incoming: stored };

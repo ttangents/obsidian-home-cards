@@ -11,6 +11,7 @@
   padding: var(--size-4-2);
 }
 .home-cards.hc-in-bases .hc-section { margin-top: var(--size-4-4); }
+.home-cards.hc-in-bases > .hc-section:first-child,
 .home-cards.hc-in-bases .hc-bases-bar + .hc-section { margin-top: 0; }
 
 /* Folded groups: the heading stays, its cards go. */

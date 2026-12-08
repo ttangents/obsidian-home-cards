@@ -275,7 +275,8 @@ class HomeCardsBasesView extends BasesView {
     root.empty();
     applyAppearance(root, settings, services.backgrounds);
     root.dataset.view = options.layout;
-    this.renderBar(root);
+    // A standalone base already has Bases' New action in its toolbar.
+    if (!place.toLowerCase().endsWith(".base")) this.renderBar(root);
     root.append(...Array.from(frame.childNodes));
     live = liveRegion(root);
     update();

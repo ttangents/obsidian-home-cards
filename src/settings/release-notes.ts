@@ -74,7 +74,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     announce: true,
     new: [
       "In a base's Home cards view, each card shows the properties chosen in the base's Properties menu, in that order and under their display names, drawn the way Obsidian draws them, with links, dates, checkboxes and formulas.",
-      "The view's options choose Grid or Rows, the property that holds each card's picture, and whether that picture is hidden, small or across the top. New note adds a note to the base, and each group folds; Home Cards remembers the folds on each device.",
+      "The view's options choose Grid or Rows, the property that holds each card's picture, and whether that picture is hidden, small or across the top. Use Bases' New action to add a note. Groups can fold, and Home Cards remembers the folds on each device.",
     ],
     improved: [
       "A large base or a busy page opens with its first 48 cards and draws more as you near the end. Where loading pauses, Show more cards draws the next ones, by keyboard, screen reader or touch.",

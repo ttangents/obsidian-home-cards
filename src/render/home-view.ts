@@ -33,6 +33,7 @@ import {
 } from "obsidian";
 import type { ActivityFacts } from "../compose/activity";
 import { composePage, type ComposedPage } from "../compose/compose";
+import type { PictureShapes } from "../compose/picture-shapes";
 import type { DekCache } from "../compose/dek-cache";
 import { foldKey, pruneFolds } from "../compose/folds";
 import { greetingFor, withName } from "../compose/greeting";
@@ -67,6 +68,7 @@ import { templateForScope, type NoteTemplate } from "../compose/templates";
 import { registerCardKeys } from "./keyboard";
 import { dekObserver } from "./lazy-deks";
 import { NearEnd } from "./near-end";
+import { PictureLoader } from "./picture-loader";
 import { renderBackgroundPicker, type BackgroundPicker } from "./swatches";
 import { renderUpdateNotice } from "./whats-new";
 
@@ -79,6 +81,7 @@ export interface HomeServices {
   marks: MarkActions;
   backgrounds: BackgroundStore;
   dekCache: DekCache;
+  pictureShapes?: PictureShapes;
   icons: TypifyIcons;
   /** The plugin's longer memory of opened notes; see compose/open-history.ts. */
   openHistory: { list(): readonly string[] };
@@ -134,6 +137,7 @@ export class HomeView extends ItemView implements HoverParent {
   private drawing = new Map<string, SectionCards>();
   /** Draws the next batch of a section whose Show more cards button nears the screen. */
   private nearing: NearEnd | null = null;
+  private pictureLoader: PictureLoader | null = null;
   private readonly actions: CardActions;
   /** Invalidates composes that finish after a newer one or a close. */
   private generation = 0;
@@ -639,6 +643,7 @@ export class HomeView extends ItemView implements HoverParent {
     const next = createDiv();
     this.stopDrawing();
     this.focusedCard = null;
+    this.pictureLoader = new PictureLoader(shell.body, shell.root);
     // Cards fetch their deks only once drawn and on screen.
     this.deks = dekObserver((path, el) => {
       const file = app.vault.getFileByPath(path);
@@ -682,6 +687,8 @@ export class HomeView extends ItemView implements HoverParent {
     this.deks = null;
     this.nearing?.dispose();
     this.nearing = null;
+    this.pictureLoader?.dispose();
+    this.pictureLoader = null;
     this.drawing = new Map();
   }
 
@@ -720,7 +727,7 @@ export class HomeView extends ItemView implements HoverParent {
       const els = appendCards(
         section.el,
         section.cards.slice(first, first + length),
-        settings,
+        { ...settings, pictureLoader: this.pictureLoader ?? undefined, pictureShapes: this.services.pictureShapes },
         this.actions,
         first,
         section.menuContext,

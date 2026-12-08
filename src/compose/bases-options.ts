@@ -123,7 +123,7 @@ export function basesDesignMenu(config: OptionsSource): BasesAllOptions[] {
     { type: "dropdown", key: "pictureFit", displayName: "Picture fit", default: "crop",
       options: labels(CARD_PICTURE_FITS), shouldHide: () => design() === null || !showsPicture() },
     { type: "dropdown", key: "pictureShape", displayName: "Frame shape", default: "wide",
-      options: labels(CARD_PICTURE_SHAPES), shouldHide: () => !showsPicture() || (design() !== "cover" && design() !== "poster") },
+      options: labels(CARD_PICTURE_SHAPES), shouldHide: () => !showsPicture() || config.get("pictureFit") === "whole" || (design() !== "cover" && design() !== "poster") },
   ];
 }
 

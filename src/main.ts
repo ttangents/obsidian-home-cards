@@ -19,6 +19,7 @@ import { forgetMarks, isPinned, isQuiet, pruneSnoozes, renameMarks, snooze, togg
 import { OpenHistory } from "./compose/open-history";
 import { asPagewiseApi, notePageButton, PAGEWISE_EVENTS } from "./compose/pagewise";
 import { connectPartner } from "./compose/partner";
+import { PictureShapes } from "./compose/picture-shapes";
 import { ApiProvider, imagesKey, listBackgrounds, type ApiBackground } from "./compose/provider";
 import { asRelateApi, RELATE_EVENTS, type RelateApi, type RelateStatus, type SearchOptions } from "./compose/relate";
 import type { MarkActions } from "./render/actions";
@@ -49,6 +50,7 @@ const PAGES = "pages";
 const SAVE_DELAY_MS = 400;
 /** Quiet period after the last open before the activity log is written. */
 const ACTIVITY_SAVE_MS = 5000;
+const PICTURE_SHAPE_SAVE_MS = 1000;
 /** Quiet period after the metadata cache settles before views recompose. */
 const RESOLVE_DELAY_MS = 1500;
 
@@ -80,6 +82,8 @@ export default class HomeCardsPlugin extends Plugin {
 
   /** Shared by every view. Bounded, and self-invalidating on mtime and settings. */
   private readonly dekCache = new DekCache();
+  private readonly pictureShapes = new PictureShapes(this.app, () => this.savePictureShapes());
+  private readonly savePictureShapes = debounce(() => this.pictureShapes.flush(), PICTURE_SHAPE_SAVE_MS, true);
 
   /** Typify's icons, read once and kept until settings change or a recompose. */
   private readonly icons = new TypifyIcons(this.app);
@@ -136,6 +140,7 @@ export default class HomeCardsPlugin extends Plugin {
     store: this.store,
     relateStatus: () => this.relate.status,
     getDek: (file) => this.dekCache.get(this.app, file, this.store.settings),
+    pictureShapes: this.pictureShapes,
   };
 
   private readonly pages = new PageService(this.editor);
@@ -155,6 +160,7 @@ export default class HomeCardsPlugin extends Plugin {
     marks: this.marks,
     backgrounds: this.backgrounds,
     dekCache: this.dekCache,
+    pictureShapes: this.pictureShapes,
     icons: this.icons,
     openHistory: this.openHistory,
     activity: this.activity,
@@ -410,6 +416,8 @@ export default class HomeCardsPlugin extends Plugin {
     void this.store.write();
     this.saveActivity.cancel();
     this.activity.flush();
+    this.savePictureShapes.cancel();
+    this.pictureShapes.flush();
   }
 
   // ------------------------------------------------------------------ pages

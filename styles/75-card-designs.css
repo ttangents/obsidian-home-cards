@@ -43,7 +43,18 @@
 .hc-designed[data-picture-shape="tall"] { --_hc-cover-ratio: 4 / 5; }
 .hc-designed .hc-cover {
   order: -1;
+  position: relative;
+  aspect-ratio: auto;
+}
+/* Size from the full-bleed frame, including the space past the card padding. */
+.hc-designed[data-design="cover"] .hc-cover::before {
+  content: "";
+  display: block;
   aspect-ratio: var(--hc-cover-ratio, var(--_hc-cover-ratio));
+}
+.hc-designed[data-design="cover"] .hc-cover > :is(img, .hc-cover-stand-in) {
+  position: absolute;
+  inset: 0;
 }
 .hc-designed :is(.hc-cover img, .hc-thumb) { object-position: var(--_hc-picture-position, center); }
 .hc-designed[data-picture-fit="whole"] :is(.hc-cover img, img.hc-thumb),
@@ -64,7 +75,6 @@
   inset: 0;
   margin: 0;
   z-index: -1;
-  aspect-ratio: auto;
 }
 .hc-designed[data-design="poster"].has-cover .hc-design-copy {
   background: linear-gradient(transparent, var(--hc-poster-scrim, var(--_hc-poster-scrim)) var(--size-4-4));
@@ -152,13 +162,16 @@
 /* Match the two-column threshold in the grid's minmax, including the theme's card width.
    Collapse the placeholder's height and undo its flex gap when only one column fits. */
 .home-cards[data-view="grid"] .hc-grid { container-type: inline-size; }
-.hc-grid > .hc-designed[data-design="cover"]:has(.hc-cover.is-placeholder) {
+.hc-grid > .hc-designed {
   --_hc-two-columns: calc(2 * var(--hc-card-min, var(--_hc-card-min)) + var(--hc-grid-gap, var(--hc-gap, var(--_hc-grid-gap))));
   --_hc-placeholder-room: calc((100cqw - var(--_hc-two-columns) + 0.5px) * 4096);
+  --_hc-multicolumn-room: max(0px, calc((100cqw - var(--_hc-two-columns)) * 4096));
+}
+.hc-grid > .hc-designed[data-design="cover"]:has(.hc-cover.is-placeholder) {
   padding-top: clamp(0px, calc(-1 * var(--_hc-placeholder-room)), var(--hc-card-padding, var(--_hc-card-padding)));
 }
 .hc-grid .hc-cover.is-placeholder {
-  max-block-size: max(0px, var(--_hc-placeholder-room));
+  max-block-size: min(max(0px, var(--_hc-placeholder-room)), calc(50vh + var(--_hc-multicolumn-room)));
   margin-block-end: clamp(calc(-1 * var(--_hc-card-inner)), var(--_hc-placeholder-room), var(--size-2-2));
   display: grid;
 }
@@ -175,4 +188,13 @@
 }
 .home-cards[data-view="rows"] .hc-grid > .hc-designed[data-design="cover"]:has(.hc-cover.is-placeholder) {
   padding-top: var(--size-4-2);
+}
+
+.hc-designed .hc-picture-pending { opacity: 0; }
+.hc-designed .hc-cover:not(.is-placeholder),
+.hc-designed[data-design="poster"].has-cover {
+  max-block-size: calc(50vh + var(--_hc-multicolumn-room, 0px));
+}
+.home-cards[data-view="grid"] .hc-designed[data-design="poster"].has-cover {
+  min-block-size: min(8em, 50vh);
 }

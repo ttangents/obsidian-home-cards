@@ -10,7 +10,13 @@ import type { CardItem } from "../compose/card";
 import { SMALL_PICTURE_WIDTH, type CardPicture } from "../compose/images";
 import type { HomeCardsSettings, SectionKind } from "../settings/schema";
 
-export type CardOptions = Pick<HomeCardsSettings, "showGlyph" | "showRubric" | "showDeks">;
+import type { PictureShapes } from "../compose/picture-shapes";
+import type { PictureLoader } from "./picture-loader";
+
+export type CardOptions = Pick<HomeCardsSettings, "showGlyph" | "showRubric" | "showDeks"> & {
+  pictureLoader?: PictureLoader;
+  pictureShapes?: PictureShapes;
+};
 
 /** What a card does when used; render/actions.ts supplies the real ones. */
 export interface CardActions {
@@ -62,12 +68,15 @@ export function paneFor(evt: MouseEvent | KeyboardEvent): PaneType | false {
 }
 
 /** Use one image element, keeping its frame in place between local candidates. */
-function renderImage(parent: HTMLElement, pictures: readonly CardPicture[], cls: string, onExhausted: () => void): void {
+function renderImage(
+  parent: HTMLElement, pictures: readonly CardPicture[], cls: string, opts: CardOptions, onExhausted: () => void
+): void {
+  const loader = opts.pictureLoader;
   const image = parent.createEl("img", {
-    cls, attr: { alt: "", loading: "lazy", decoding: "async", draggable: "false" },
+    cls, attr: { alt: "", loading: loader ? "eager" : "lazy", decoding: "async", draggable: "false" },
   });
   const remaining = pictures[Symbol.iterator]();
-  let expectedWhole = false;
+  let current: CardPicture | undefined;
   const next = () => {
     const candidate = remaining.next().value;
     if (!candidate) {
@@ -75,15 +84,20 @@ function renderImage(parent: HTMLElement, pictures: readonly CardPicture[], cls:
       onExhausted();
       return;
     }
-    expectedWhole = candidate.whole;
-    image.toggleClass("is-whole-picture", expectedWhole);
+    current = candidate;
+    image.toggleClass("is-whole-picture", candidate.whole);
+    image.addClass("hc-picture-pending");
     if (candidate.y === undefined) image.style.removeProperty("--_hc-picture-position");
     else image.style.setProperty("--_hc-picture-position", `center ${candidate.y}%`);
-    image.src = candidate.url;
+    const request = () => { image.src = candidate.url; };
+    if (loader) loader.defer(image, request);
+    else request();
   };
   image.addEventListener("error", next);
   image.addEventListener("load", () => {
-    image.toggleClass("is-whole-picture", expectedWhole || (image.naturalWidth > 0 && image.naturalWidth <= SMALL_PICTURE_WIDTH));
+    image.removeClass("hc-picture-pending");
+    image.toggleClass("is-whole-picture", current?.whole || (image.naturalWidth > 0 && image.naturalWidth <= SMALL_PICTURE_WIDTH));
+    if (image.isConnected) opts.pictureShapes?.remember(current?.cacheKey, image.naturalWidth, image.naturalHeight);
   });
   next();
 }
@@ -101,9 +115,9 @@ function standIn(parent: HTMLElement, card: CardItem, cls: string): void {
   if (color && CSS.supports("color", color)) tile.style.setProperty("--_hc-picture-tint", color);
 }
 
-function renderMedia(head: HTMLElement, card: CardItem): void {
+function renderMedia(head: HTMLElement, card: CardItem, opts: CardOptions): void {
   if (card.pictures.length) {
-    renderImage(head, card.pictures, "hc-thumb", () => standIn(head, card, "hc-thumb is-tile"));
+    renderImage(head, card.pictures, "hc-thumb", opts, () => standIn(head, card, "hc-thumb is-tile"));
   } else standIn(head, card, "hc-thumb is-tile");
 }
 
@@ -197,12 +211,12 @@ export function renderCardPreview(parent: HTMLElement, card: CardItem, opts: Car
   const picture = card.imageSlot !== "none";
   if (design === "summary" && picture) {
     el.addClass("has-thumb");
-    renderMedia(copy, card);
+    renderMedia(copy, card, opts);
   } else if (design === "summary" && !card.design && opts.showGlyph) {
     el.addClass("has-glyph");
     renderGlyph(head, card);
   }
-  if (picture && (design === "cover" || design === "poster")) renderCover(el, card, design);
+  if (picture && (design === "cover" || design === "poster")) renderCover(el, card, design, opts);
 
   const showsSummary = card.design ? card.design.summaryLines > 0 : opts.showDeks;
   if (design === "row") return el;
@@ -227,10 +241,16 @@ export function renderCardPreview(parent: HTMLElement, card: CardItem, opts: Car
 }
 
 /** Poster can fall back to text. Cover keeps a stand-in only where there are multiple columns. */
-function renderCover(el: HTMLElement, card: CardItem, design: "cover" | "poster"): void {
+function renderCover(el: HTMLElement, card: CardItem, design: "cover" | "poster", opts: CardOptions): void {
   if (design === "poster" && !card.pictures.length) return;
   const cover = el.createDiv({ cls: "hc-cover" });
   el.addClass("has-cover");
+  // A whole picture can use its known shape. Keep this ratio for the life
+  // of the card, including the first load and any fallback.
+  if (card.design?.pictureFit === "whole") {
+    const ratio = opts.pictureShapes?.get(card.pictures[0]?.cacheKey);
+    if (ratio !== undefined) el.style.setProperty("--_hc-cover-ratio", String(ratio));
+  }
   const missing = () => {
     if (design === "poster") {
       cover.remove();
@@ -240,7 +260,7 @@ function renderCover(el: HTMLElement, card: CardItem, design: "cover" | "poster"
     cover.addClass("is-placeholder");
     standIn(cover, card, "hc-cover-stand-in");
   };
-  if (card.pictures.length) renderImage(cover, card.pictures, "", missing);
+  if (card.pictures.length) renderImage(cover, card.pictures, "", opts, missing);
   else missing();
 }
 

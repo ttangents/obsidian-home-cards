@@ -67,8 +67,8 @@ test("a cover-marked embed wins at any width, but ordinary small pictures are sk
   const v = vault([{ path: "Sketch.md", embeds: ["![[small.png|120]]", "![[regular.png|121]]", "![[banner.png|cover|35]]"] }],
     ["small.png", "regular.png", "banner.png"]);
   assert.deepEqual(v.candidates("Sketch.md"), [
-    { url: "app://vault/banner.png", whole: true, y: undefined },
-    { url: "app://vault/regular.png", whole: false, y: undefined },
+    { url: "app://vault/banner.png", cacheKey: "0:banner.png", whole: true, y: undefined },
+    { url: "app://vault/regular.png", cacheKey: "0:regular.png", whole: false, y: undefined },
   ]);
   assert.deepEqual(v.candidates("Sketch.md", "cover", false), []);
 });
@@ -79,15 +79,15 @@ test("Markdown alt text can mark a cover, SVGs fit whole, and both crop property
     { path: "Two.md", frontmatter: { position: pos, "banner-y": "80%" }, embeds: ["![[other.jpg]]", "![cover|100](poster.jpg)"] },
   ], ["one.jpg", "diagram.svg", "other.jpg", "poster.jpg"]);
   assert.deepEqual(v.candidates("One.md"), [
-    { url: "app://vault/one.jpg", whole: false, y: 26 }, { url: "app://vault/diagram.svg", whole: true, y: 26 },
+    { url: "app://vault/one.jpg", cacheKey: "0:one.jpg", whole: false, y: 26 }, { url: "app://vault/diagram.svg", cacheKey: "0:diagram.svg", whole: true, y: 26 },
   ]);
-  assert.deepEqual(v.candidates("Two.md")[0], { url: "app://vault/poster.jpg", whole: true, y: 80 });
+  assert.deepEqual(v.candidates("Two.md")[0], { url: "app://vault/poster.jpg", cacheKey: "0:poster.jpg", whole: true, y: 80 });
 });
 
 test("a vault image on its own can be a Bases card, but remote or outside files cannot", () => {
   const v = vault([{ path: "Reading.md", frontmatter: { position: pos, cover: "https://example.org/book.jpg", image: "//example.org/p.png" },
     embeds: ["![[https://example.org/also.png]]"] }], ["local.svg"]);
-  assert.deepEqual(v.candidates("local.svg"), [{ url: "app://vault/local.svg", whole: true, y: undefined }]);
+  assert.deepEqual(v.candidates("local.svg"), [{ url: "app://vault/local.svg", cacheKey: "0:local.svg", whole: true, y: undefined }]);
   assert.deepEqual(v.candidates("Reading.md"), []);
   assert.deepEqual(pictureCandidates(v.app, { ...v.file("local.svg") }, null, "cover"), []);
   assert.deepEqual(v.loaded, ["local.svg"]);

@@ -30,6 +30,7 @@ import { basesCardDesign, basesDesignMenu, basesFoldKey, toggleFold, viewOptions
 import { BatchLoader } from "../compose/batches";
 import { pictureCandidates } from "../compose/images";
 import { buildCard, type CardContext, type CardItem } from "../compose/card";
+import type { PictureShapes } from "../compose/picture-shapes";
 import type { DekCache } from "../compose/dek-cache";
 import { cardImageOf } from "../settings/normalize";
 import type { SettingsAccess } from "../settings/store";
@@ -40,6 +41,7 @@ import type { TypifyIcons } from "./legacy-typify";
 import { afterShowMore, appendCards, holdsFocus, liveRegion, renderSection, settleDek, showMoreButton, type CardActions } from "./card";
 import { dekObserver } from "./lazy-deks";
 import { NearEnd } from "./near-end";
+import { PictureLoader } from "./picture-loader";
 
 export const BASES_VIEW_ID = "home-cards";
 
@@ -52,6 +54,7 @@ export interface BasesServices {
   marks: MarkActions;
   backgrounds: BackgroundStore;
   dekCache: DekCache;
+  pictureShapes?: PictureShapes;
   icons: TypifyIcons;
   /** Subscribe to redraw requests; the view passes the result to `registerEvent`. */
   onRefresh(callback: () => void): EventRef;
@@ -178,13 +181,15 @@ class HomeCardsBasesView extends BasesView {
         if (token === this.generation) settleDek(el, dek);
       });
     });
+    const pictureLoader = new PictureLoader(this.root);
+    const cardOptions = { ...settings, pictureLoader, pictureShapes: services.pictureShapes };
     // The cards each group drew last, for focus after Show more cards.
     const latest: HTMLElement[][] = groups.map(() => []);
     const loader = new BatchLoader(
       groups,
       async (entry: BasesEntry) => this.withFields(await buildCard(ctx, entry.file), entry, order),
       (group, first, cards) => {
-        const els = appendCards(sections[group], cards, settings, this.actions, first);
+        const els = appendCards(sections[group], cards, cardOptions, this.actions, first);
         for (const el of els) deks.watch(el);
         latest[group].push(...els);
       },
@@ -269,6 +274,7 @@ class HomeCardsBasesView extends BasesView {
       loader.cancel();
       near.dispose();
       deks.dispose();
+      pictureLoader.dispose();
     };
 
     await loader.next();

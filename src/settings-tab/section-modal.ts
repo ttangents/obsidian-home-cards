@@ -11,6 +11,7 @@
  */
 
 import { Modal, Setting, type App, type DropdownComponent, type TFile } from "obsidian";
+import type { PictureShapes } from "../compose/picture-shapes";
 import { buildCard, type DekSource } from "../compose/card";
 import { RELATE_INCOMPATIBLE, type RelateStatus } from "../compose/relate";
 import { pictureCandidates } from "../compose/images";
@@ -59,6 +60,7 @@ export interface EditorContext {
   store: SettingsAccess;
   /** Reads the preview note using the same bounded cache as the page. */
   getDek: DekSource;
+  pictureShapes?: PictureShapes;
   /** Whether Relate runs, and whether Home Cards can use it. */
   relateStatus(): RelateStatus;
 }
@@ -280,7 +282,7 @@ export class SectionModal extends Modal {
       const detailed = design.design === "summary" || design.design === "cover";
       details.hidden = row;
       show(fit, design.picture !== "none");
-      show(shape, design.picture !== "none" && design.design !== "summary");
+      show(shape, design.picture !== "none" && design.pictureFit === "crop" && design.design !== "summary");
       show(fields, detailed || design.design === "poster");
       show(lines, detailed || design.design === "poster");
       void this.drawCardPreview(preview, design);
@@ -374,7 +376,7 @@ export class SectionModal extends Modal {
       }, file);
       if (epoch !== this.previewEpoch || !parent.isConnected) return;
       parent.empty();
-      renderCardPreview(parent, card, settings);
+      renderCardPreview(parent, card, { ...settings, pictureShapes: this.context.pictureShapes });
     } catch {
       if (epoch === this.previewEpoch && parent.isConnected) parent.setText("Could not read the preview note.");
     }

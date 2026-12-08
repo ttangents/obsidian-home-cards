@@ -60,6 +60,8 @@ export function imageLinkFor(cache: CachedMetadata | null, properties: string, i
 /** One vault picture, in the order the card tries it. */
 export interface CardPicture {
   url: string;
+  /** Vault path and modification stamp. Only local pictures have a cache key. */
+  cacheKey?: string;
   /** SVG or authored small picture: keep all of it in the frame. */
   whole: boolean;
   /** Vertical crop position as a percentage, if the note specifies one. */
@@ -127,7 +129,12 @@ export function pictureCandidates(
   const add = (image: TFile, y: number | undefined, small = false) => {
     if (seenPictures.has(image.path)) return;
     seenPictures.add(image.path);
-    pictures.push({ url: app.vault.getResourcePath(image), whole: small || /\.svg$/i.test(image.path), y });
+    pictures.push({
+      url: app.vault.getResourcePath(image),
+      cacheKey: `${image.stat.mtime}:${image.path}`,
+      whole: small || /\.svg$/i.test(image.path),
+      y,
+    });
   };
   const resolve = (link: string, from: TFile): TFile | null => {
     const target = app.metadataCache.getFirstLinkpathDest(link, from.path);

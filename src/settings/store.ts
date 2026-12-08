@@ -14,6 +14,13 @@
  * not know, and the normalizer drops what it does not know. Saving them
  * back would erase the newer build's work on every synced device, so such
  * settings load read-only: edits apply in memory and are never written.
+ * Newer settings can also arrive while an edit waits to be written, when
+ * the pending edit holds the reload back. So every save first reads the
+ * stored settings again, and saves nothing over a newer version or over
+ * a version it cannot read. Saves run one at a time, so no two checks
+ * and saves interleave on this device. (Another device can still deliver
+ * its file later; Obsidian offers no save that fails when the file has
+ * changed. Recovery from that is Home Cards decision D32.)
  *
  * Pure apart from the injected storage and timer, so the tests drive it
  * directly. main.ts builds the one instance.
@@ -31,6 +38,18 @@ export function storedVersion(stored: unknown): number {
   if (typeof stored !== "object" || stored === null) return 0;
   const version = (stored as { version?: unknown }).version;
   return typeof version === "number" && Number.isFinite(version) ? version : 0;
+}
+
+/**
+ * The `version` that stored settings carry, for deciding whether this
+ * build may save over them: 0 when they carry none (the oldest shape, or
+ * no settings at all), or "unreadable" when the field is there but is
+ * not a whole number of zero or more.
+ */
+export function versionForSave(stored: unknown): number | "unreadable" {
+  if (typeof stored !== "object" || stored === null || !("version" in stored)) return 0;
+  const version = stored.version;
+  return typeof version === "number" && Number.isInteger(version) && version >= 0 ? version : "unreadable";
 }
 
 /** Where the settings live: the plugin's data.json, through Obsidian. */
@@ -90,6 +109,8 @@ export class SettingsStore implements SettingsAccess {
   /** A reload arrived while an editor was open. */
   private reloadWaiting = false;
   private newer = false;
+  /** The save in progress, if any; the next one waits for it. */
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly options: SettingsStoreOptions) {
     this.writeSoon = options.debounce(() => void this.flush());
@@ -136,15 +157,27 @@ export class SettingsStore implements SettingsAccess {
     this.options.afterWrite?.(wrote);
   }
 
-  /** Write a pending edit without telling anyone. Resolves true when there was one. */
-  async write(): Promise<boolean> {
+  /**
+   * Write a pending edit without telling anyone. Resolves true when there
+   * was one. Every save goes through here, one at a time.
+   */
+  write(): Promise<boolean> {
     this.writeSoon.cancel();
+    if (!this.dirty) return Promise.resolve(false);
+    const run = this.queue.then(() => this.writeNow());
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async writeNow(): Promise<boolean> {
+    // An earlier save in the queue may have carried this edit already.
     if (!this.dirty) return false;
     this.dirty = false;
     // An edit to settings from a newer build stays in memory.
     if (this.newer) return true;
     this.saving++;
     try {
+      if (!(await this.mayOverwrite())) return true;
       await this.options.storage.save(this.settings);
     } catch (err) {
       // Keep the edit pending, so the next touch, commit or close retries.
@@ -152,6 +185,35 @@ export class SettingsStore implements SettingsAccess {
       this.options.onError?.("Home Cards: could not save settings", err);
     } finally {
       this.saving--;
+    }
+    return true;
+  }
+
+  /**
+   * Read the stored settings again just before saving. False when they
+   * come from a newer Home Cards, which makes these settings read-only
+   * and tells the reader, or when their version cannot be read, which
+   * keeps the edit pending so a later save tries again.
+   */
+  private async mayOverwrite(): Promise<boolean> {
+    let stored: unknown;
+    try {
+      stored = await this.options.storage.load();
+    } catch (err) {
+      this.dirty = true;
+      this.options.onError?.("Home Cards: could not read the stored settings, so the change is not saved yet", err);
+      return false;
+    }
+    const version = versionForSave(stored);
+    if (version === "unreadable") {
+      this.dirty = true;
+      this.options.onError?.("Home Cards: the stored settings carry a version this build cannot read, so the change is not saved", stored);
+      return false;
+    }
+    if (version > SETTINGS_VERSION) {
+      this.newer = true;
+      this.options.onNewer?.();
+      return false;
     }
     return true;
   }

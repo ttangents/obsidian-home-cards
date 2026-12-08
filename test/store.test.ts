@@ -87,7 +87,7 @@ test("an edit pending here wins over settings that arrive by sync", async () => 
   assert.equal(await h.store.reload(), false);
   assert.equal(h.store.settings.greetingName, "Sam");
   h.fire();
-  await Promise.resolve();
+  await settled();
   assert.equal(h.saves[h.saves.length - 1]?.greetingName, "Sam");
   assert.equal(h.store.pending, false);
 });
@@ -157,7 +157,7 @@ test("an editor that closes with an edit pending keeps its edit over a waiting r
   assert.equal(h.store.settings.greetingName, "Sam");
   assert.equal(h.reloads.length, 0);
   h.fire();
-  await Promise.resolve();
+  await settled();
   assert.equal(h.saves[h.saves.length - 1]?.greetingName, "Sam");
 });
 
@@ -243,4 +243,191 @@ test("an editor that closes while its edit is being written keeps that edit", as
   land();
   await flushing;
   assert.deepEqual((disk.data as { greetingName: string }).greetingName, "Sam");
+});
+
+// ------------------------------------------------ newer settings during a save
+
+/** Settings a later Home Cards wrote on another device, with a field this build does not know. */
+async function newerSettings() {
+  const { SETTINGS_VERSION } = await import("../src/settings/schema");
+  return { version: SETTINGS_VERSION + 1, greetingName: "Other device", futureKey: { kept: true } };
+}
+
+test("an edit pending here never saves over settings from a newer Home Cards that arrive by sync", async () => {
+  const h = harness({});
+  await h.store.load();
+  h.store.settings.greetingName = "Sam";
+  h.store.touch();
+  // Another device, already updated, syncs its settings while the edit waits.
+  const newer = await newerSettings();
+  h.disk.data = structuredClone(newer);
+  assert.equal(await h.store.reload(), false, "the pending edit holds the reload back");
+  h.fire();
+  await settled();
+  assert.deepEqual(h.disk.data, newer, "the newer settings are still on disk, unknown field included");
+  assert.equal(h.saves.length, 0);
+  assert.equal(h.store.readOnly, true);
+  assert.equal(h.store.settings.greetingName, "Sam", "the edit stays in memory");
+});
+
+test("the refused save leaves the newer settings in place after closing and starting again", async () => {
+  const h = harness({});
+  await h.store.load();
+  h.store.settings.greetingName = "Sam";
+  h.store.touch();
+  const newer = await newerSettings();
+  h.disk.data = structuredClone(newer);
+  // Closing Obsidian writes the pending edit (onunload calls write).
+  assert.equal(await h.store.write(), true);
+  assert.deepEqual(h.disk.data, newer);
+  // The next start reads the newer settings, read-only.
+  const told: string[] = [];
+  const restarted = new SettingsStore({
+    storage: { load: () => Promise.resolve(structuredClone(h.disk.data)), save: () => Promise.reject(new Error("must not save")) },
+    debounce: () => Object.assign(() => undefined, { cancel: () => undefined }),
+    onNewer: () => told.push("newer"),
+  });
+  await restarted.load();
+  assert.equal(restarted.readOnly, true);
+  assert.equal(restarted.settings.greetingName, "Other device");
+  assert.deepEqual(told, ["newer"]);
+  assert.deepEqual(h.disk.data, newer);
+});
+
+test("every way of saving checks the stored version first", async () => {
+  const ways: Record<string, (store: SettingsStore, fire: () => void) => Promise<unknown>> = {
+    "the delayed save after a keystroke": (store, fire) => {
+      store.touch();
+      fire();
+      return settled();
+    },
+    "an immediate save": (store) => store.commit(),
+    "a flush when an editor closes": (store) => {
+      store.touch();
+      return store.flush();
+    },
+    "the write when the plugin unloads": (store) => {
+      store.touch();
+      return store.write();
+    },
+  };
+  for (const [way, save] of Object.entries(ways)) {
+    const h = harness({});
+    await h.store.load();
+    const newer = await newerSettings();
+    h.disk.data = structuredClone(newer);
+    h.store.settings.greetingName = "Sam";
+    // The harness has no onNewer; read-only state shows the check ran.
+    await save(h.store, h.fire);
+    assert.deepEqual(h.disk.data, newer, way);
+    assert.equal(h.saves.length, 0, way);
+    assert.equal(h.store.readOnly, true, way);
+  }
+});
+
+test("a save waits for the one before it, so checks and saves never interleave", async () => {
+  const events: string[] = [];
+  const disk = { data: {} as unknown };
+  const landings: (() => void)[] = [];
+  const store = new SettingsStore({
+    storage: {
+      load: () => {
+        events.push("check");
+        return Promise.resolve(structuredClone(disk.data));
+      },
+      save: (settings) => {
+        // Record what this save writes, as the store passed it.
+        const written = structuredClone(settings);
+        events.push(`save ${written.greetingName}`);
+        return new Promise<void>((resolve) =>
+          landings.push(() => {
+            disk.data = written;
+            events.push(`landed ${written.greetingName}`);
+            resolve();
+          }),
+        );
+      },
+    },
+    debounce: () => Object.assign(() => undefined, { cancel: () => undefined }),
+  });
+  await store.load();
+  events.length = 0;
+  store.settings.greetingName = "First";
+  const first = store.commit();
+  await settled();
+  store.settings.greetingName = "Second";
+  const second = store.commit();
+  await settled();
+  assert.deepEqual(events, ["check", "save First"], "the second save has not started");
+  landings.shift()?.();
+  await settled();
+  assert.deepEqual(events, ["check", "save First", "landed First", "check", "save Second"]);
+  landings.shift()?.();
+  await Promise.all([first, second]);
+  assert.equal((disk.data as { greetingName: string }).greetingName, "Second");
+});
+
+test("a stored version that cannot be read stops the save and keeps the edit for later", async () => {
+  for (const stored of [{ version: "4" }, { version: 2.5 }, { version: -1 }, { version: null }]) {
+    const errors: string[] = [];
+    const disk = { data: stored as unknown };
+    const saves: unknown[] = [];
+    const store = new SettingsStore({
+      storage: {
+        load: () => Promise.resolve(structuredClone(disk.data)),
+        save: (settings) => {
+          saves.push(settings);
+          return Promise.resolve();
+        },
+      },
+      debounce: () => Object.assign(() => undefined, { cancel: () => undefined }),
+      onError: (message) => errors.push(message),
+    });
+    await store.load();
+    store.settings.greetingName = "Sam";
+    await store.commit();
+    assert.equal(saves.length, 0, JSON.stringify(stored));
+    assert.equal(store.pending, true, "the edit waits for a readable file");
+    assert.equal(errors.length, 1);
+    // Once the file is readable again, the next save goes through.
+    disk.data = {};
+    await store.commit();
+    assert.equal(saves.length, 1);
+    assert.equal(store.pending, false);
+  }
+});
+
+test("a failure to read the stored settings before saving stops the save and keeps the edit", async () => {
+  let readable = true;
+  const saves: unknown[] = [];
+  const errors: string[] = [];
+  const store = new SettingsStore({
+    storage: {
+      load: () => (readable ? Promise.resolve({}) : Promise.reject(new Error("file busy"))),
+      save: (settings) => {
+        saves.push(settings);
+        return Promise.resolve();
+      },
+    },
+    debounce: () => Object.assign(() => undefined, { cancel: () => undefined }),
+    onError: (message) => errors.push(message),
+  });
+  await store.load();
+  readable = false;
+  await store.commit();
+  assert.equal(saves.length, 0);
+  assert.equal(store.pending, true);
+  assert.match(errors[0] ?? "", /not saved/);
+  readable = true;
+  await store.write();
+  assert.equal(saves.length, 1);
+});
+
+test("settings without a version still save, as the oldest shape", async () => {
+  const h = harness({ greetingName: "Old" });
+  await h.store.load();
+  h.store.settings.greetingName = "Sam";
+  await h.store.commit();
+  assert.equal(h.saves.length, 1);
+  assert.equal(h.saves[0].greetingName, "Sam");
 });

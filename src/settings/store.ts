@@ -26,7 +26,9 @@
  * directly. main.ts builds the one instance.
  */
 
-import { normalizeSettings } from "./normalize";
+import { settingsFileIdentity, versionForSave } from "./file-version";
+import type { RecoveryResult, RecoveryReview, SettingsRecovery } from "./recovery";
+import { normalizeSettings, normalizeSettingsV4 } from "./normalize";
 import { defaultSettings, SETTINGS_VERSION, type HomeCardsSettings } from "./schema";
 
 /** Told to the reader when the stored settings could not be read before a save. */
@@ -37,24 +39,14 @@ export const UNREAD_SETTINGS_NOTICE =
 export const NEWER_SETTINGS_NOTICE =
   "Home Cards: your settings come from a newer version of Home Cards. Update Home Cards in Settings → Community plugins. Until then, changes made here are not saved.";
 
+const RECOVERY_UNAVAILABLE_NOTICE =
+  "Home Cards could not keep a local settings copy. Free up space and try again.";
+
 /** The `version` that stored settings carry, or 0 when they carry none. */
 export function storedVersion(stored: unknown): number {
   if (typeof stored !== "object" || stored === null) return 0;
   const version = (stored as { version?: unknown }).version;
   return typeof version === "number" && Number.isFinite(version) ? version : 0;
-}
-
-/**
- * The stored version for a save: 0 for absent settings or a legacy
- * settings object without a version, "unreadable" for a malformed
- * settings record or version.
- */
-export function versionForSave(stored: unknown): number | "unreadable" {
-  if (stored === null || stored === undefined) return 0;
-  if (typeof stored !== "object" || Array.isArray(stored)) return "unreadable";
-  if (!("version" in stored)) return 0;
-  const version = stored.version;
-  return typeof version === "number" && Number.isInteger(version) && version >= 0 ? version : "unreadable";
 }
 
 /** Where the settings live: the plugin's data.json, through Obsidian. */
@@ -71,6 +63,10 @@ export interface Debounced {
 
 export interface SettingsStoreOptions {
   storage: SettingsStorage;
+  /** Enables version 4 and requires a private copy before any of its saves. */
+  recovery?: SettingsRecovery;
+  /** A newly detected review, or null when it clears. */
+  onRecovery?: (review: RecoveryReview | null) => void;
   /** Wraps the store's write so it runs once a burst of edits stops. */
   debounce: (run: () => void) => Debounced;
   /** Housekeeping after each load. It may change the settings; it is never saved on its own. */
@@ -116,6 +112,7 @@ export class SettingsStore implements SettingsAccess {
   /** A reload arrived while an editor was open. */
   private reloadWaiting = false;
   private newer = false;
+  private review: RecoveryReview | null = null;
   /** The save in progress, if any; the next one waits for it. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -128,9 +125,14 @@ export class SettingsStore implements SettingsAccess {
     return this.dirty;
   }
 
-  /** True when the stored settings come from a newer Home Cards; nothing is written then. */
+  /** True while a newer settings format or a pending review blocks ordinary writes. */
   get readOnly(): boolean {
-    return this.newer;
+    return this.newer || this.review !== null;
+  }
+
+  /** Both settings copies awaiting the reader's choice. */
+  get recoveryReview(): RecoveryReview | null {
+    return this.review;
   }
 
   /** Read data.json. Resolves false when there was none: a new install. */
@@ -139,7 +141,13 @@ export class SettingsStore implements SettingsAccess {
     try {
       stored = await this.options.storage.load();
     } catch (err) {
-      this.options.onError?.("Home Cards: settings unreadable, using defaults", err);
+      this.options.onError?.("Home Cards: settings unreadable", err);
+      if (this.options.recovery) stored = false;
+    }
+    if (this.options.recovery) {
+      this.applyRecovery(this.options.recovery.read(stored), true);
+      this.options.tidy?.(this.settings);
+      return this.review !== null || (stored !== null && stored !== undefined);
     }
     const newer = storedVersion(stored) > SETTINGS_VERSION;
     if (newer && !this.newer) this.options.onNewer?.();
@@ -180,20 +188,135 @@ export class SettingsStore implements SettingsAccess {
     // An earlier save in the queue may have carried this edit already.
     if (!this.dirty) return false;
     this.dirty = false;
-    // An edit to settings from a newer build stays in memory.
     if (this.newer) return true;
+    if (this.review && this.options.recovery) {
+      this.keepReviewEdits(this.options.recovery, this.review, normalizeSettingsV4(this.settings));
+      return true;
+    }
     this.saving++;
     try {
-      if (!(await this.mayOverwrite())) return true;
-      await this.options.storage.save(this.settings);
+      if (this.options.recovery) {
+        await this.writeWithRecovery(this.options.recovery);
+      } else if (await this.mayOverwrite()) {
+        await this.options.storage.save(this.settings);
+      }
     } catch (err) {
       // Keep the edit pending, so the next touch, commit or close retries.
       this.dirty = true;
       this.options.onError?.("Home Cards: could not save settings", err);
     } finally {
       this.saving--;
+      if (this.options.recovery && this.reloadWaiting && this.holds === 0) {
+        this.reloadWaiting = false;
+        void this.reload();
+      }
     }
     return true;
+  }
+
+  private async writeWithRecovery(recovery: SettingsRecovery): Promise<void> {
+    const stored = await this.readSynced();
+    const settings = normalizeSettingsV4(this.settings);
+    const result = recovery.prepareSave(stored, settings);
+    if (result.state !== "ready") {
+      if (result.state === "review") this.keepReviewEdits(recovery, result, settings);
+      else this.applyRecovery(result, false);
+      this.dirty = result.state === "unreadable" || result.state === "local-unavailable" || this.dirty;
+      return;
+    }
+    if (!(await this.stillCurrent(stored, recovery))) return;
+    await this.options.storage.save(result.settings);
+    recovery.confirmSave(result.settings);
+  }
+
+  /** Keep the inspected copy explicitly, serialized with normal writes. */
+  resolveRecovery(review: RecoveryReview, choice: "device" | "incoming"): Promise<boolean> {
+    const run = this.queue.then(() => this.resolveRecoveryNow(review, choice));
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async resolveRecoveryNow(review: RecoveryReview, choice: "device" | "incoming"): Promise<boolean> {
+    const recovery = this.options.recovery;
+    if (!recovery || review !== this.review || this.holds > 0) return false;
+    this.saving++;
+    try {
+      if (!(await this.stillCurrent(review.incoming, recovery))) return false;
+      const deviceSettings = normalizeSettingsV4(this.settings);
+      if (settingsFileIdentity(deviceSettings) !== settingsFileIdentity(review.settings)) {
+        this.keepReviewEdits(recovery, review, deviceSettings);
+        return false;
+      }
+      const settings = choice === "device" ? review.settings : normalizeSettingsV4(review.incoming);
+      if (!recovery.stageResolution(review)) {
+        this.options.onUnsaved?.(RECOVERY_UNAVAILABLE_NOTICE);
+        return false;
+      }
+      if (!(await this.stillCurrent(review.incoming, recovery))) return false;
+      await this.options.storage.save(settings);
+      recovery.confirmSave(settings);
+      this.dirty = false;
+      this.applyRecovery({ state: "ready", settings }, true);
+      this.options.tidy?.(this.settings);
+      this.options.afterReload?.();
+      return true;
+    } catch (err) {
+      this.options.onError?.("Home Cards: could not save the settings choice", err);
+      return false;
+    } finally {
+      this.saving--;
+      if (this.reloadWaiting && this.holds === 0) {
+        this.reloadWaiting = false;
+        void this.reload();
+      }
+    }
+  }
+
+  private keepReviewEdits(recovery: SettingsRecovery, review: RecoveryReview, settings: RecoveryReview["settings"]): void {
+    if (settingsFileIdentity(review.settings) === settingsFileIdentity(settings)) {
+      this.applyRecovery(review, false);
+      return;
+    }
+    const result = recovery.keepEditedCopy(review, settings);
+    if (result === review) this.options.onUnsaved?.(RECOVERY_UNAVAILABLE_NOTICE);
+    this.applyRecovery(result, false);
+  }
+
+  private async readSynced(): Promise<unknown> {
+    try {
+      return await this.options.storage.load();
+    } catch {
+      return false;
+    }
+  }
+
+  private async stillCurrent(expected: unknown, recovery: SettingsRecovery): Promise<boolean> {
+    const actual = await this.readSynced();
+    if (settingsFileIdentity(expected) === settingsFileIdentity(actual)) return true;
+    const result = recovery.read(actual);
+    this.applyRecovery(result, !this.dirty && this.holds === 0);
+    if (result.state === "ready") {
+      this.options.onUnsaved?.("Home Cards settings changed on another device. Review the latest settings before editing again.");
+    }
+    if (this.holds > 0) this.reloadWaiting = true;
+    else this.options.afterReload?.();
+    return false;
+  }
+
+  private applyRecovery(result: RecoveryResult, replaceSettings: boolean): void {
+    const newer = result.state === "newer";
+    if (newer && !this.newer) this.options.onNewer?.();
+    this.newer = newer;
+    if (replaceSettings) this.settings = result.state === "review" ? structuredClone(result.settings) : result.settings;
+    const review = result.state === "review" ? result : null;
+    if (settingsFileIdentity(review) !== settingsFileIdentity(this.review)) {
+      this.review = review;
+      this.options.onRecovery?.(review);
+    }
+    if (result.state === "unreadable") this.options.onUnsaved?.(UNREAD_SETTINGS_NOTICE);
+    if (result.state === "local-unavailable") {
+      this.options.onUnsaved?.(RECOVERY_UNAVAILABLE_NOTICE);
+    }
   }
 
   /**
@@ -228,9 +351,13 @@ export class SettingsStore implements SettingsAccess {
    * Resolves true when the stored settings replaced the ones in memory.
    */
   async reload(): Promise<boolean> {
+    if (this.options.recovery && this.saving > 0) {
+      this.reloadWaiting = true;
+      return false;
+    }
     // An edit here, pending or being written, wins. Read-only settings
     // are never saved, so there an edit cannot win.
-    if ((this.dirty || this.saving > 0) && !this.newer) return false;
+    if ((this.dirty || this.saving > 0) && !this.readOnly) return false;
     if (this.holds > 0) {
       this.reloadWaiting = true;
       return false;

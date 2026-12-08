@@ -178,8 +178,8 @@ export function migratePictureProperties(properties: string): string {
 }
 
 /** Keep a preference for the old rows view as a preference for List. */
-export function migratePageView(view: ViewMode): PageView {
-  return view === "rows" ? "list" : "overview";
+export function migratePageView(view: ViewMode | PageView): PageView {
+  return view === "rows" || view === "list" ? "list" : "overview";
 }
 
 /** Read all version 4 card preferences, including layouts that a build cannot draw yet. */
@@ -208,7 +208,7 @@ function normalizeSection(e: Raw, index: number): SectionConfig[] {
   const cfg: SectionConfig = {
     id: str(e.id, "") || `s${index}-${newSectionId()}`,
     title: legacyUnresolved || LEGACY_TITLES.has(title.trim()) ? "" : title,
-    kind: legacyUnresolved ? "most-linked" : choice(SECTION_KINDS, e.kind, BLANK_SECTION.kind),
+    kind: legacyUnresolved ? "most-linked" : choice(SECTION_KINDS, e.kind, "recent-modified"),
     count: int(e.count, BLANK_SECTION.count, LIMITS.count),
     enabled: e.enabled !== false,
     propertyKey: str(e.propertyKey, ""),
@@ -457,7 +457,7 @@ export function normalizeSettingsV4(stored: unknown): HomeCardsSettingsV4 {
     };
   });
   const defaultView = isV4
-    ? r.defaultView === "list" ? "list" : "overview"
+    ? migratePageView(r.defaultView === "list" || r.defaultView === "rows" ? "rows" : "grid")
     : migratePageView(choice(VIEW_MODES, r.defaultView, "grid"));
   return {
     ...base,

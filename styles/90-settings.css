@@ -11,3 +11,16 @@
 .setting-item.hc-picker-row .hc-swatches {
   flex-basis: 100%;
 }
+
+/* File paths and action labels may be long on the recovery screen. */
+.hc-recovery-modal li { overflow-wrap: anywhere; }
+.hc-recovery-modal .setting-item-control { flex-wrap: wrap; }
+.hc-recovery-modal .hc-recovery-export { width: 100%; }
+
+@media (max-width: 660px) {
+  .hc-recovery-modal .setting-item:not(.setting-item-heading) { display: block; }
+  .hc-recovery-modal .setting-item-control {
+    justify-content: flex-start;
+    margin-top: var(--size-4-2);
+  }
+}

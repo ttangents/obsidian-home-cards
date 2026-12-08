@@ -108,6 +108,7 @@ export class HomeCardsSettingTab extends PluginSettingTab {
   getControlValue(key: string): unknown {
     const s = this.store.settings;
     if (key === GLYPH) return !s.showGlyph ? "off" : s.typifyIcons ? "typify" : "letter";
+    if (key === "defaultView") return s.defaultView === "list" || s.defaultView === "rows" ? "rows" : "grid";
     return isScalarKey(key) ? s[key] : undefined;
   }
 

@@ -133,7 +133,7 @@ export class SectionModal extends Modal {
       list.filter((k) => (relate || k.id === current || !needsRelate(k)));
     const kinds = offered(SECTION_KINDS, cfg.kind).filter((k) => k.id === cfg.kind || !isGenerated(k.id));
     row("Source", SOURCE_NOTES[cfg.kind] ?? "").addDropdown((d) =>
-      addChoices(d, kinds)
+      addChoices(cfg.kind === "today" ? d.addOption("today", "Today") : d, kinds)
         .setValue(cfg.kind)
         .onChange((v) => {
           if (!isChoice(SECTION_KINDS, v)) return;

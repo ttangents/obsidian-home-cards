@@ -44,7 +44,7 @@ export const SECTION_KINDS = [
   { id: "relationship", label: "Relationship", needs: "relate", generated: true },
   { id: "similar", label: "Similar in meaning", needs: "relate", generated: true },
 ] as const satisfies readonly (Choice & { needs?: "relate"; generated?: true })[];
-export type SectionKind = (typeof SECTION_KINDS)[number]["id"];
+export type SectionKind = (typeof SECTION_KINDS)[number]["id"] | "today";
 
 /**
  * How a Rediscover section chooses among notes. Each is a plain rule over
@@ -327,6 +327,10 @@ export interface SectionConfig {
    */
   fields: string[];
   image: CardImage;
+  /** The section's version 4 appearance, if it has already been normalized. */
+  card?: SectionCardDesign;
+  /** The property a Today section uses for its due date. */
+  todayDateProperty?: string;
   /** `relate` sections: the search, in Relate's words, such as "notes of Q3 Plan". */
   query: string;
   /** Sections on a note's page: the note's path. */
@@ -452,7 +456,7 @@ export interface HomeCardsSettings {
   /** The newest release the reader has seen announced; "" before the first. */
   lastShownVersion: string;
 
-  defaultView: ViewMode;
+  defaultView: ViewMode | PageView;
   cardMinWidth: number;
   cardSurface: Surface;
   /** A built-in `Background` id, or the id of a custom background. */
@@ -476,6 +480,7 @@ export interface HomeCardsSettings {
    * the note's first embedded image. Comma separated.
    */
   imageProperties: string;
+  webImages?: boolean;
   summaryProperty: string;
   boilerplateOpeners: string;
   titlePrefixes: string;
@@ -483,8 +488,7 @@ export interface HomeCardsSettings {
 }
 
 /** Version 4 keeps future section sources and card preferences on any page. */
-export interface SectionConfigV4 extends Omit<SectionConfig, "kind"> {
-  kind: SectionKind | "today";
+export interface SectionConfigV4 extends SectionConfig {
   card: SectionCardDesign;
   todayDateProperty: string;
 }
@@ -495,7 +499,7 @@ export interface NamedPageV4 extends Omit<NamedPage, "sections"> {
 }
 
 /** The version 4 format, staged until the recovery path can protect its writes. */
-export interface HomeCardsSettingsV4 extends Omit<HomeCardsSettings, "version" | "sections" | "pages" | "defaultView"> {
+export interface HomeCardsSettingsV4 extends HomeCardsSettings {
   version: 4;
   sections: SectionConfigV4[];
   pages: NamedPageV4[];
@@ -549,7 +553,9 @@ export function blankSection(over: Partial<SectionConfig> & { id: string }): Sec
 
 /** A copy of a section that shares nothing with it, under a new id. */
 export function copySection(cfg: SectionConfig, id: string): SectionConfig {
-  return { ...cfg, id, conditions: cfg.conditions.map((c) => ({ ...c })), fields: [...cfg.fields] };
+  const copy = { ...cfg, id, conditions: cfg.conditions.map((c) => ({ ...c })), fields: [...cfg.fields] };
+  if (cfg.card) copy.card = { ...cfg.card, propertiesShown: [...cfg.card.propertiesShown] };
+  return copy;
 }
 
 /**
@@ -657,6 +663,8 @@ export function newSectionId(): string {
 /** The heading a section shows when its title is blank. */
 export function autoTitle(cfg: SectionConfig): string {
   switch (cfg.kind) {
+    case "today":
+      return "Today";
     case "tag":
       return cfg.tag ? `#${cfg.tag.replace(/^#/, "")}` : labelOf(SECTION_KINDS, cfg.kind);
     case "property": {

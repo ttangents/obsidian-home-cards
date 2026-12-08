@@ -34,8 +34,10 @@ import { TILES } from "./render/tiles.generated";
 import { normalizeFolderPath } from "./settings/folders";
 import { BACKGROUNDS, PATTERN_VEILS } from "./settings/schema";
 import { findPageByName, renamePageFolders, type PageRef } from "./settings/pages";
+import { RECOVERY_NOTICE, REVIEW_SETTINGS, SettingsRecovery, type RecoveryReview } from "./settings/recovery";
 import { NEWER_SETTINGS_NOTICE, SettingsStore } from "./settings/store";
 import { PageService } from "./settings-tab/page-service";
+import { RecoveryModal } from "./settings-tab/recovery-modal";
 import type { EditorContext } from "./settings-tab/section-modal";
 import { HomeCardsSettingTab } from "./settings-tab/tab";
 import { isVaultNote } from "./vault-note";
@@ -51,9 +53,15 @@ const ACTIVITY_SAVE_MS = 5000;
 const RESOLVE_DELAY_MS = 1500;
 
 export default class HomeCardsPlugin extends Plugin {
+  private recoveryNotice: Notice | null = null;
+  private recoveryModal: RecoveryModal | null = null;
+  private closing = false;
+
   /** The settings in memory and on disk; see settings/store.ts. */
   private readonly store = new SettingsStore({
     storage: { load: () => this.loadData(), save: (settings) => this.saveData(settings) },
+    recovery: new SettingsRecovery(this.app),
+    onRecovery: (review) => this.showRecoveryNotice(review),
     debounce: (run) => debounce(run, SAVE_DELAY_MS, true),
     // Ended snoozes need no record; the next save drops them.
     tidy: (settings) => void pruneSnoozes(settings.marks, new Date()),
@@ -194,6 +202,15 @@ export default class HomeCardsPlugin extends Plugin {
 
     this.addRibbonIcon("layout-grid", "Open home page", () => void this.pages.open());
     this.addCommand({ id: "open", name: "Open", callback: () => void this.pages.open() });
+    this.addCommand({
+      id: "review-settings",
+      name: REVIEW_SETTINGS,
+      checkCallback: (checking) => {
+        if (!this.store.recoveryReview) return false;
+        if (!checking) this.reviewSettings();
+        return true;
+      },
+    });
     this.addCommand({
       id: "recompose",
       name: "Recompose",
@@ -364,7 +381,27 @@ export default class HomeCardsPlugin extends Plugin {
     this.refreshViews();
   }
 
+  private showRecoveryNotice(review: RecoveryReview | null): void {
+    this.recoveryNotice?.hide();
+    this.recoveryNotice = null;
+    if (!review || this.closing) return;
+    const message = createFragment();
+    message.append(RECOVERY_NOTICE, " ");
+    const button = message.createEl("button", { text: REVIEW_SETTINGS, attr: { type: "button" } });
+    button.addEventListener("click", () => this.reviewSettings());
+    this.recoveryNotice = new Notice(message, 0);
+  }
+
+  private reviewSettings(): void {
+    if (this.recoveryModal || !this.store.recoveryReview) return;
+    this.recoveryModal = new RecoveryModal(this.app, this.store, () => { this.recoveryModal = null; });
+    this.recoveryModal.open();
+  }
+
   onunload(): void {
+    this.closing = true;
+    this.recoveryNotice?.hide();
+    this.recoveryModal?.close();
     // First, so partners drop the API before anything else goes.
     this.provider.unload();
     this.settle.cancel();

@@ -5,27 +5,35 @@
 
 import type { App } from "obsidian";
 import { normalizeSettingsV4 } from "./normalize";
-import type { HomeCardsSettingsV4 } from "./schema";
-import { versionForSave } from "./store";
+import { sectionTitle, type HomeCardsSettingsV4 } from "./schema";
+import { settingsFileIdentity, versionForSave } from "./file-version";
 
 const RECOVERY_KEY = "home-cards-settings-recovery";
+
+/** Wording shared by the notice, command and review. */
+export const RECOVERY_NOTICE = "Older settings arrived from another device.";
+export const REVIEW_SETTINGS = "Review settings";
 
 interface RecoverySnapshot {
   settings: HomeCardsSettingsV4;
   /** Until the first synced write lands, a restart may still see this exact file. */
   migrationFrom?: string;
+  /** Retain the reviewed old file if a save fails after truncating it. */
+  reviewedIncoming?: unknown;
+}
+
+/** Both copies to show before permitting an overwrite. */
+export interface RecoveryReview {
+  state: "review";
+  settings: HomeCardsSettingsV4;
+  incoming: unknown;
 }
 
 /** The settings the reader can show, and whether the synced file may be written. */
 export type RecoveryResult =
   | { state: "ready"; settings: HomeCardsSettingsV4 }
-  | { state: "review"; settings: HomeCardsSettingsV4; incoming: unknown }
+  | RecoveryReview
   | { state: "newer" | "unreadable" | "local-unavailable"; settings: HomeCardsSettingsV4 };
-
-/** Match the file staged at migration time. A re-ordered file errs toward review. */
-function fileIdentity(stored: unknown): string {
-  return JSON.stringify(stored ?? null);
-}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -36,6 +44,55 @@ function hasV4Settings(value: unknown): boolean {
     Array.isArray(value.pages) && isObject(value.marks) && Array.isArray(value.marks.pinned) &&
     Array.isArray(value.marks.quiet) && isObject(value.marks.snoozed) &&
     typeof value.webImages === "boolean" && (value.defaultView === "overview" || value.defaultView === "list");
+}
+
+/** A named group of differences for the review screen. */
+export interface RecoveryDifference {
+  label: string;
+  lines: string[];
+}
+
+function diffNamed<T>(device: Map<string, T>, incoming: Map<string, T>, labelOf: (value: T) => string): string[] {
+  const changes: string[] = [];
+  for (const [id, value] of device) {
+    const other = incoming.get(id);
+    if (other === undefined) changes.push(`Only on this device: ${labelOf(value)}`);
+    else if (settingsFileIdentity(value) !== settingsFileIdentity(other)) {
+      const label = labelOf(value);
+      const otherLabel = labelOf(other);
+      changes.push(label === otherLabel ? `Changed: ${label}` : `Changed from ${label} to ${otherLabel}`);
+    }
+  }
+  for (const [id, value] of incoming) {
+    if (!device.has(id)) changes.push(`Only in incoming settings: ${labelOf(value)}`);
+  }
+  return changes;
+}
+
+/** Compare the values that would survive a choice, including pins and pages. */
+export function describeRecovery(review: RecoveryReview): RecoveryDifference[] {
+  const { sections, pages, marks, version: _deviceVersion, ...device } = review.settings;
+  const { sections: otherSections, pages: otherPages, marks: otherMarks, version: _incomingVersion, ...incoming } =
+    normalizeSettingsV4(review.incoming);
+  const byId = <T extends { id: string }>(items: readonly T[]) => new Map(items.map((item) => [item.id, item]));
+  const byPath = (paths: string[]) => new Map(paths.map((path) => [path, path]));
+  const other = Object.keys(device).filter((key) => {
+    const property = key as keyof typeof device;
+    return settingsFileIdentity(device[property]) !== settingsFileIdentity(incoming[property]);
+  });
+  if (settingsFileIdentity(Object.keys(marks.snoozed)) !== settingsFileIdentity(Object.keys(otherMarks.snoozed)) ||
+    Object.entries(marks.snoozed).some(([path, date]) => otherMarks.snoozed[path] !== date)) other.push("snoozedNotes");
+  if (settingsFileIdentity(marks.quiet) !== settingsFileIdentity(otherMarks.quiet)) other.push("quietNotes");
+  const groups = [
+    { label: "Pinned notes", lines: diffNamed(byPath(marks.pinned), byPath(otherMarks.pinned), (path) => path) },
+    { label: "Pages", lines: diffNamed(byId(pages), byId(otherPages), (page) => page.name) },
+    { label: "Home sections", lines: diffNamed(byId(sections), byId(otherSections), sectionTitle) },
+    { label: "Other changes", lines: other.map((key) => key.replace(/[A-Z]/g, (letter) => " " + letter.toLowerCase())) },
+  ];
+  if (!groups[0].lines.length && settingsFileIdentity(marks.pinned) !== settingsFileIdentity(otherMarks.pinned)) {
+    groups[0].lines.push("The pin order differs.");
+  }
+  return groups.filter((group) => group.lines.length > 0);
 }
 
 /** Local recovery for one vault, separate from the synced settings file. */
@@ -53,7 +110,23 @@ export class SettingsRecovery {
   prepareSave(stored: unknown, settings: HomeCardsSettingsV4): RecoveryResult {
     const result = this.assess(stored);
     if (result.state !== "ready") return result;
-    return this.saveSnapshot(settings, versionForSave(stored) === 4 ? undefined : fileIdentity(stored));
+    return this.saveSnapshot(settings, versionForSave(stored) === 4 ? undefined : settingsFileIdentity(stored));
+  }
+
+  /** Keep a pending local edit private while the incoming version is being reviewed. */
+  keepEditedCopy(review: RecoveryReview, settings: HomeCardsSettingsV4): RecoveryReview {
+    const saved = this.saveSnapshot(settings, undefined, review.incoming);
+    return saved.state === "ready" ? { ...review, settings } : review;
+  }
+
+  /** Keep both inspected copies until the sync write succeeds. */
+  stageResolution(review: RecoveryReview): boolean {
+    return this.saveSnapshot(review.settings, undefined, review.incoming).state === "ready";
+  }
+
+  /** Mark a successful first write as complete, so the prior version cannot retry on restart. */
+  confirmSave(settings: HomeCardsSettingsV4): void {
+    this.saveSnapshot(settings);
   }
 
   private assess(stored: unknown): RecoveryResult {
@@ -71,11 +144,14 @@ export class SettingsRecovery {
     }
 
     if (version === "unreadable" || version === 4) {
+      if (local?.reviewedIncoming !== undefined) {
+        return { state: "review", settings: local.settings, incoming: local.reviewedIncoming };
+      }
       return { state: "unreadable", settings: local?.settings ?? fallback };
     }
     if (version > 4) return { state: "newer", settings: local?.settings ?? fallback };
     if (!local) return { state: "ready", settings: fallback };
-    if (local.migrationFrom === fileIdentity(stored)) return { state: "ready", settings: local.settings };
+    if (local.migrationFrom === settingsFileIdentity(stored)) return { state: "ready", settings: local.settings };
     return { state: "review", settings: local.settings, incoming: stored };
   }
 
@@ -86,12 +162,16 @@ export class SettingsRecovery {
       (value.migrationFrom !== undefined && typeof value.migrationFrom !== "string")) {
       throw new Error("Invalid Home Cards recovery record");
     }
-    return { settings: normalizeSettingsV4(value.settings), migrationFrom: value.migrationFrom };
+    return {
+      settings: normalizeSettingsV4(value.settings),
+      migrationFrom: value.migrationFrom,
+      reviewedIncoming: value.reviewedIncoming,
+    };
   }
 
-  private saveSnapshot(settings: HomeCardsSettingsV4, migrationFrom?: string): RecoveryResult {
+  private saveSnapshot(settings: HomeCardsSettingsV4, migrationFrom?: string, reviewedIncoming?: unknown): RecoveryResult {
     try {
-      const snapshot: RecoverySnapshot = { settings, migrationFrom };
+      const snapshot: RecoverySnapshot = { settings, migrationFrom, reviewedIncoming };
       this.local.saveLocalStorage(RECOVERY_KEY, snapshot);
       return { state: "ready", settings };
     } catch {

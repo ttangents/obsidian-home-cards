@@ -140,6 +140,7 @@ export function rankSection(
       return byPopularity(vault, pool, cfg.kind === "most-linked", settings);
     case "rediscover":
       return rediscover(vault, pool, cfg, settings);
+    case "today":
     case "continue":
       return continueWorking(vault, pool);
     case "related":

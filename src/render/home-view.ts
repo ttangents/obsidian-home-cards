@@ -637,6 +637,9 @@ export class HomeView extends ItemView implements HoverParent {
           .filter((el) => !holdsFocus(el))
           .map((el) => (el as HTMLElement).dataset.hcFor ?? "")
           .filter((id) => this.drawing.get(id)?.showMore != null);
+        // Only focused buttons near: wait. Observing them afresh would be
+        // noticed at once, again and again; leaving a button rearms it.
+        if (!ids.length) return;
         const order = [...this.drawing.keys()];
         ids.sort((x, y) => order.indexOf(x) - order.indexOf(y));
         let budget = BATCH_SIZE;

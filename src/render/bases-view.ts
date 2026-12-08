@@ -232,7 +232,8 @@ class HomeCardsBasesView extends BasesView {
     /**
      * Draw a group's next batch. Pressing the button or opening the group
      * is the reader asking for it; "auto" is the view loading on its own,
-     * which yields to a group whose button has focus. Pressed, focus moves
+     * which yields to a group whose button has focus. Pressed, or opened
+     * while the reader is on a button its last cards take away, focus moves
      * to the first new card, which is announced.
      */
     const showMore = async (g: number, why: "press" | "open" | "auto") => {
@@ -247,7 +248,8 @@ class HomeCardsBasesView extends BasesView {
         if (token !== this.generation) return;
         // Loading on its own resumes only once cards draw again.
         if (loader.undrawn(g) < before) failed = false;
-        if (pressed) afterShowMore(latest[g], live);
+        const button = buttons[g];
+        if (pressed || (button && holdsFocus(button) && !loader.undrawn(g))) afterShowMore(latest[g], live);
       } catch (err) {
         failed = true;
         console.error("Home Cards: could not build more cards", err);

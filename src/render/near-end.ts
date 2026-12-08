@@ -43,10 +43,13 @@ export class NearEnd {
    * @param anchor an element inside the view, attached to the page when
    *   the first button is observed.
    * @param near called with the buttons near the end, in no given order.
+   * @param known the pane that scrolls the view, when the view owns it;
+   *   otherwise it is found with scrollPane.
    */
   constructor(
     private readonly anchor: HTMLElement,
-    private readonly near: (targets: Element[]) => void
+    private readonly near: (targets: Element[]) => void,
+    private readonly known: HTMLElement | null = null
   ) {}
 
   /** Watch a button; observing again asks afresh whether it is near. */
@@ -74,7 +77,7 @@ export class NearEnd {
   }
 
   private start(): IntersectionObserver {
-    this.pane = scrollPane(this.anchor);
+    this.pane = this.known ?? scrollPane(this.anchor);
     const win = this.anchor.ownerDocument.defaultView;
     this.height = this.pane?.clientHeight ?? win?.innerHeight ?? 0;
     const observer = new IntersectionObserver(
@@ -103,7 +106,7 @@ export class NearEnd {
   /** The pane changed size, or a wrapper grew: measure again and watch afresh. */
   private remeasure(): void {
     if (this.stopped || !this.observer) return;
-    const pane = scrollPane(this.anchor);
+    const pane = this.known ?? scrollPane(this.anchor);
     const win = this.anchor.ownerDocument.defaultView;
     const height = pane?.clientHeight ?? win?.innerHeight ?? 0;
     if (pane === this.pane && Math.abs(height - this.height) < 1) return;

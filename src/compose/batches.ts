@@ -29,6 +29,8 @@ export class BatchLoader<E, C> {
   private cancelled = false;
   /** Groups the reader opened, in that order, each first in a coming batch. */
   private preferred: number[] = [];
+  /** Groups the reader asked for by pressing or opening, which may draw while held. */
+  private readonly asked = new Set<number>();
 
   constructor(
     private readonly groups: readonly { readonly entries: readonly E[] }[],
@@ -80,13 +82,20 @@ export class BatchLoader<E, C> {
   /**
    * Draw a group's next cards ahead of the groups still waiting.
    * Resolves once its first new cards are drawn, or when it has none to
-   * draw, is folded again or the loader stops; then as `more`.
+   * draw, is folded again, is held without being asked for, or the
+   * loader stops; then as `more`. `asked` is false when the view loads
+   * on its own, which waits like any other while the group is held.
    */
-  async drawGroup(group: number): Promise<boolean> {
+  async drawGroup(group: number, asked = true): Promise<boolean> {
     if (!this.preferred.includes(group)) this.preferred.push(group);
+    if (asked) this.asked.add(group);
     const before = this.drawn[group];
     const waiting = () =>
-      !this.cancelled && !this.folded(group) && this.drawn[group] === before && before < this.groups[group].entries.length;
+      !this.cancelled &&
+      !this.folded(group) &&
+      !(this.held(group) && !this.asked.has(group)) &&
+      this.drawn[group] === before &&
+      before < this.groups[group].entries.length;
     try {
       while (waiting()) {
         // A batch already building may hold this group or not; wait for it, then look again.
@@ -97,6 +106,7 @@ export class BatchLoader<E, C> {
     } finally {
       // Drawn, or failed: either way the rest wait their turn in page order.
       this.preferred = this.preferred.filter((g) => g !== group);
+      if (asked) this.asked.delete(group);
     }
     return this.more;
   }
@@ -114,7 +124,7 @@ export class BatchLoader<E, C> {
     for (const g of order) {
       if (room <= 0) break;
       if (this.folded(g)) continue;
-      if (this.held(g) && !this.preferred.includes(g)) continue;
+      if (this.held(g) && !this.asked.has(g)) continue;
       const entries = this.groups[g].entries;
       const first = this.taken[g];
       const take = entries.slice(first, first + room);
@@ -128,7 +138,7 @@ export class BatchLoader<E, C> {
     // Nothing to take, as when the only cards left are in a held group:
     // say so, so a caller asking again and again stops.
     if (!parts.length) return false;
-    const asked = new Set(this.preferred);
+    const asked = new Set(this.asked);
     const built = await Promise.all(parts.map((p) => Promise.all(p.entries.map((e) => this.build(e)))));
     if (this.cancelled) return false;
     // Each group's share counts once drawn, so a share that fails to draw

@@ -630,20 +630,25 @@ export class HomeView extends ItemView implements HoverParent {
     // Show more cards buttons near the end draw one batch across them, in
     // page order; drawing moves the buttons below, and observing afresh
     // asks again which are near. A focused button's section waits.
-    this.nearing = new NearEnd(shell.body, (targets) => {
-      const ids = targets
-        .filter((el) => !holdsFocus(el))
-        .map((el) => (el as HTMLElement).dataset.hcFor ?? "")
-        .filter((id) => this.drawing.get(id)?.showMore != null);
-      const order = [...this.drawing.keys()];
-      ids.sort((x, y) => order.indexOf(x) - order.indexOf(y));
-      let budget = BATCH_SIZE;
-      for (const id of ids) {
-        if (budget <= 0) break;
-        budget -= this.drawNext(id, budget, false).length;
-      }
-      this.applyFilter();
-    });
+    this.nearing = new NearEnd(
+      shell.body,
+      (targets) => {
+        const ids = targets
+          .filter((el) => !holdsFocus(el))
+          .map((el) => (el as HTMLElement).dataset.hcFor ?? "")
+          .filter((id) => this.drawing.get(id)?.showMore != null);
+        const order = [...this.drawing.keys()];
+        ids.sort((x, y) => order.indexOf(x) - order.indexOf(y));
+        let budget = BATCH_SIZE;
+        for (const id of ids) {
+          if (budget <= 0) break;
+          budget -= this.drawNext(id, budget, false).length;
+        }
+        this.applyFilter();
+      },
+      // The page scrolls its own root.
+      shell.root
+    );
     if (plan.kind === "empty") next.createDiv({ cls: "hc-empty", text: plan.text });
     else this.drawSections(next, page, plan);
     shell.body.replaceChildren(...Array.from(next.childNodes));

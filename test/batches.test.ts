@@ -277,9 +277,11 @@ test("a group the reader takes hold of while a batch builds is not drawn into, a
   let release: () => void = () => undefined;
   const hold = new Promise<void>((r) => (release = r));
   const mounted: [number, number, number][] = [];
+  const started: string[] = [];
   const loader = new BatchLoader(
     [{ entries: ["a0", "a1"] }, { entries: Array.from({ length: 60 }, (_, i) => `b${i}`) }],
     async (e: string) => {
+      started.push(e);
       await hold;
       return e;
     },
@@ -289,7 +291,8 @@ test("a group the reader takes hold of while a batch builds is not drawn into, a
     (g) => held.has(g)
   );
   const building = loader.next();
-  // The batch took 46 of the second group's cards; now the reader focuses its button.
+  assert.equal(started.filter((e) => e.startsWith("b")).length, 46, "the batch is building 46 of the second group's cards");
+  // Now the reader focuses that group's button.
   held.add(1);
   release();
   await building;
@@ -297,6 +300,36 @@ test("a group the reader takes hold of while a batch builds is not drawn into, a
   assert.equal(loader.undrawn(1), 60);
   await loader.drawGroup(1);
   assert.deepEqual(mounted[1], [1, 0, 48], "asked for, it draws from its first card");
+});
+
+test("loading on its own for a group the reader then holds draws nothing there, and stops", async () => {
+  const held = new Set<number>();
+  let release: () => void = () => undefined;
+  const hold = new Promise<void>((r) => (release = r));
+  const mounted: number[] = [];
+  const loader = new BatchLoader(
+    [{ entries: ["a0"] }, { entries: ["b0", "b1"] }],
+    async (e: string) => {
+      await hold;
+      return e;
+    },
+    (g) => mounted.push(g),
+    () => false,
+    1,
+    (g) => held.has(g)
+  );
+  // Batches of one: opening draws only the first group's card.
+  await Promise.all([loader.next(), Promise.resolve().then(release)]);
+  // The view asks for the second group on its own; the reader focuses its button meanwhile.
+  const automatic = loader.drawGroup(1, false);
+  held.add(1);
+  await automatic;
+  assert.deepEqual(mounted, [0], "nothing is drawn away from under the reader");
+  assert.equal(loader.undrawn(1), 2);
+  // Pressed, the button draws.
+  await loader.drawGroup(1);
+  assert.deepEqual(mounted, [0, 1]);
+  assert.equal(loader.undrawn(1), 1);
 });
 
 test("a group that failed does not stay first: the next batch is in page order", async () => {

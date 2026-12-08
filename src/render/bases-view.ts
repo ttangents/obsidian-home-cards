@@ -237,7 +237,7 @@ class HomeCardsBasesView extends BasesView {
       latest[g] = [];
       const before = loader.undrawn(g);
       try {
-        await loader.drawGroup(g);
+        await loader.drawGroup(g, pressed);
         if (token !== this.generation) return;
         // Loading on its own resumes only once cards draw again.
         if (loader.undrawn(g) < before) failed = false;

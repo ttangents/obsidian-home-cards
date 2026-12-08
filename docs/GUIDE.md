@@ -44,11 +44,18 @@ You decide how long a note sits untouched before Rediscover offers it, in Settin
 
 ### What a card shows
 
-A card shows the note's title, its type and tags, its first sentence (or its `summary` property), and a footer. The footer starts with why the card is there, then shows up to three of the note's properties, such as "Active · Priya · Due Friday" or "David Deutsch · Rating 5 · Reading".
+Choose a **Card design** in the section editor. The preview uses a note from your vault.
 
-A section can add a thumbnail or a cover to each card. Home Cards takes the image from the properties named in Settings (`cover, image` by default), or else from the first image the note embeds, and only from your vault. A note without an image gets a tile with its initial, so the cards in a section line up neatly.
+- **Summary** puts the title and text first, with an optional small picture.
+- **Cover** puts the picture above the title and details.
+- **Poster** puts the title and one detail over the picture. The reason a card appears takes priority when the section supplies one.
+- **Row** shows the title and a reason or date in a compact line.
 
-Pages come in two layouts, a grid of cards and a compact list of rows. Switch between them from the page header. In rows, each section's images become small squares beside the titles.
+Open **Details** to choose a picture source and fit, a property to show under the title, the properties to show on the card, and the number of summary lines. The options depend on the design. The summary comes from your summary property or the note's opening sentence.
+
+**Automatic** looks for a vault image in the configured properties, in order (`cover`, `image`, `banner` by default). It can follow a link to one note to find its picture. If the properties supply none, it looks for a note embed marked `cover`, then the first eligible embed. An embed with an explicit width of 120 pixels or less is eligible when marked `cover`. **Properties only** stops after the properties, and **No picture** hides the picture area. A missing picture can use the note's icon or initial.
+
+The page header switches between **Overview**, which uses each section's design, and **List**, which shows every section as rows. In a base, select **Home cards** and choose a design from the view settings. The base's **Properties** menu controls which values appear.
 
 ## Working from a page
 
@@ -151,7 +158,7 @@ With the [Typify](https://community.obsidian.md/plugins/typify) plugin, set Card
 You can find every setting with Obsidian's settings search.
 
 - General: whether the home page opens at startup, the layout it opens in, whether a note may appear in more than one section, and how long a note sits untouched before Rediscover offers it. This is also where you clear snoozes and passed-over notes, turn update announcements on or off, and open What's new.
-- Sections: your sections, in page order. Drag a row to move it, flip its toggle to show or hide it, and press its pencil to edit its source, card count, filters, conditions, sort order, card fields and image. The copy button next to the pencil adds a duplicate of the section below it.
+- Sections: your sections, in page order. Drag a row to move it, flip its toggle to show or hide it, and press its pencil to edit its source, card count, filters, conditions, sort order and card design. The copy button next to the pencil adds a duplicate of the section below it.
 - Pages: the pages you made. Each row opens its page, or edits its name, what it is about, and whether it has sections of its own. Every folder has a page already, and a folder gets a row here only after you customize its page.
 - Cards: the corner glyph, the type label and the property it reads, the image properties, tags, the opening sentence and its length, and file size.
 - Card text: the summary property, and the opening phrases and title prefixes Home Cards skips when it picks a card's first sentence.
@@ -162,6 +169,12 @@ You can find every setting with Obsidian's settings search.
 After an update, a line at the top of the home page names the new version and opens its release notes. Close it, or read the notes, and it goes away on every device that syncs your settings. What's new, under General, shows recent release notes at any time, and "Announce updates" turns the line off.
 
 ![The Home Cards settings tab](settings.webp)
+
+### If settings arrive from an older device
+
+Update Home Cards on every device that syncs its settings. A device running this version keeps a private copy of the settings it has used. If older settings arrive, it keeps showing its saved pages and pins and offers **Review settings** in the notice. Compare the changes, copy either version as JSON if you want a backup, and choose which version to keep. Your choice saves to the synced settings file.
+
+If an interrupted save leaves the synced file unreadable, Home Cards preserves it. When both copies are available, **Review settings** lets you export them. Restore the synced file from a backup or sync history before making changes again.
 
 ## Commands
 
@@ -177,6 +190,7 @@ After an update, a line at the top of the home page names the new version and op
 | Home Cards: Open [name] page | One for each page you made, ready for a hotkey |
 | Home Cards: Pin or unpin the current note | Pins the note you are reading to Home, or unpins it |
 | Home Cards: Show what's new | Opens the release notes |
+| Home Cards: Review settings | Compares saved copies when settings recovery is waiting |
 
 ## Links from anywhere
 

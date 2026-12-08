@@ -31,11 +31,7 @@ import { defaultSettings, SETTINGS_VERSION, type HomeCardsSettings } from "./sch
 
 /** Told to the reader when the stored settings could not be read before a save. */
 export const UNREAD_SETTINGS_NOTICE =
-  "Home Cards could not read its saved settings, so your change is not saved yet. It will try again the next time you change a setting.";
-
-/** Told to the reader when the stored settings carry a version this build cannot read. */
-export const UNREADABLE_VERSION_NOTICE =
-  "Home Cards cannot read the version of its saved settings, so your change is not saved. Update Home Cards on every device that syncs this vault.";
+  "Home Cards could not read its saved settings, so your change is unsaved. If this keeps happening, restore the Home Cards settings file from a backup or sync history.";
 
 /** What the plugin tells the reader when the stored settings come from a newer Home Cards. */
 export const NEWER_SETTINGS_NOTICE =
@@ -207,20 +203,16 @@ export class SettingsStore implements SettingsAccess {
    * keeps the edit pending so a later save tries again.
    */
   private async mayOverwrite(): Promise<boolean> {
-    let stored: unknown;
+    let version: ReturnType<typeof versionForSave>;
     try {
-      stored = await this.options.storage.load();
-    } catch (err) {
-      this.dirty = true;
-      this.options.onError?.("Home Cards: could not read the stored settings, so the change is not saved yet", err);
-      this.options.onUnsaved?.(UNREAD_SETTINGS_NOTICE);
-      return false;
+      version = versionForSave(await this.options.storage.load());
+    } catch {
+      version = "unreadable";
     }
-    const version = versionForSave(stored);
     if (version === "unreadable") {
       this.dirty = true;
-      this.options.onError?.("Home Cards: could not read the stored settings version, so the change is not saved", undefined);
-      this.options.onUnsaved?.(UNREADABLE_VERSION_NOTICE);
+      this.options.onError?.("Home Cards: could not read the stored settings, so the change is not saved yet", undefined);
+      this.options.onUnsaved?.(UNREAD_SETTINGS_NOTICE);
       return false;
     }
     if (version > SETTINGS_VERSION) {

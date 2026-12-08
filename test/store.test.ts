@@ -7,13 +7,15 @@ import assert from "node:assert/strict";
 import { setImmediate as settled } from "node:timers/promises";
 import { test } from "vitest";
 import { pruneSnoozes } from "../src/compose/marks";
-import { SettingsStore, UNREADABLE_VERSION_NOTICE, UNREAD_SETTINGS_NOTICE, type Debounced } from "../src/settings/store";
+import { SettingsStore, UNREAD_SETTINGS_NOTICE, type Debounced } from "../src/settings/store";
 import type { HomeCardsSettings } from "../src/settings/schema";
 
 /** data.json on a fake disk, a timer the test fires by hand, and a record of saves. */
 function harness(initial: unknown) {
   const disk = { data: initial };
   const saves: HomeCardsSettings[] = [];
+  const errors: { message: string; detail: unknown }[] = [];
+  const notices: string[] = [];
   let scheduled: (() => void) | null = null;
   const reloads: number[] = [];
   const store = new SettingsStore({
@@ -36,11 +38,15 @@ function harness(initial: unknown) {
     },
     tidy: (settings) => void pruneSnoozes(settings.marks, new Date(2026, 9, 26)),
     afterReload: () => reloads.push(reloads.length),
+    onError: (message, detail) => errors.push({ message, detail }),
+    onUnsaved: (notice) => notices.push(notice),
   });
   return {
     store,
     disk,
     saves,
+    errors,
+    notices,
     reloads,
     fire: () => {
       const run = scheduled;
@@ -392,7 +398,7 @@ test("a stored version that cannot be read stops the save and keeps the edit for
     assert.equal(store.pending, true, "the edit waits for a readable file");
     assert.equal(store.settings.greetingName, "Sam", "the edit stays in memory");
     assert.equal(errors.length, 1);
-    assert.deepEqual(notices, [UNREADABLE_VERSION_NOTICE], "the reader is told the change is not saved");
+    assert.deepEqual(notices, [UNREAD_SETTINGS_NOTICE], "the reader is told the change is not saved");
     // Once the file is readable again, a plain write, which marks nothing
     // as edited, saves the kept edit.
     disk.data = {};
@@ -513,7 +519,8 @@ test("settings without a version still save, as the oldest shape", async () => {
 });
 
 test("invalid settings records are preserved while an edit waits for a readable file", async () => {
-  for (const invalid of ["settings", 3, false, [{ version: 4 }]]) {
+  const privateValue = "private greeting";
+  for (const invalid of [privateValue, 3, false, [{ version: 4 }], { version: "4", greetingName: privateValue }]) {
     const h = harness({});
     await h.store.load();
     h.disk.data = invalid;
@@ -523,6 +530,10 @@ test("invalid settings records are preserved while an edit waits for a readable 
     assert.deepEqual(h.disk.data, invalid);
     assert.equal(h.store.pending, true);
     assert.equal(h.store.settings.greetingName, "Sam");
+    assert.deepEqual(h.notices, [UNREAD_SETTINGS_NOTICE]);
+    assert.equal(h.errors.length, 1);
+    assert.equal(h.errors[0].detail, undefined);
+    assert.ok(!h.errors[0].message.includes(privateValue));
 
     h.disk.data = {};
     await h.store.write();

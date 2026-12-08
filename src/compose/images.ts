@@ -1,19 +1,15 @@
 /**
- * Which image a card shows: the first image named by the configured
- * properties, in order, and otherwise the note's first embedded image.
+ * Ordered vault pictures and the note metadata that controls their framing.
  *
  * Only images in the vault count. A property holding a web address is
  * passed over, because loading it would be a network request, and Home
- * Cards makes none. This module only finds the link; the vault snapshot
- * resolves it through Obsidian (see vault.ts), as a link in a note is
- * resolved, never by building a file path.
- *
- * Pure: no App, no I/O.
+ * Cards makes none in this mode. Only Obsidian resolves links and creates
+ * resource URLs. Checking candidates reads metadata, never image bytes.
  */
 
-import type { CachedMetadata } from "obsidian";
+import type { App, CachedMetadata, ReferenceCache, TFile } from "obsidian";
 import { propertyValue } from "./conditions";
-import { splitList } from "./values";
+import { asStringList, firstValue, splitList } from "./values";
 
 export const IMAGE_FILE = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i;
 
@@ -27,6 +23,11 @@ const bare = (link: string) => link.split("|")[0].split("#")[0].trim();
  */
 export function imageLink(raw: unknown): string | null {
   const value: unknown = Array.isArray(raw) ? raw[0] : raw;
+  const link = localLink(value);
+  return link && IMAGE_FILE.test(link) ? link : null;
+}
+
+function localLink(value: unknown): string | null {
   if (typeof value !== "string") return null;
   let text = value.trim();
   const wiki = /^!?\[\[([^\]]+)\]\]$/.exec(text);
@@ -34,13 +35,12 @@ export function imageLink(raw: unknown): string | null {
   if (wiki) text = wiki[1];
   else if (markdown) text = markdown[1];
   text = bare(text);
-  if (!text || /^[a-z][a-z0-9+.-]*:/i.test(text)) return null;
   try {
     text = decodeURI(text);
   } catch {
     return null;
   }
-  return IMAGE_FILE.test(text) ? text : null;
+  return text && !/^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i.test(text) ? text : null;
 }
 
 /** The link to a note's card image, or null when it names none. */
@@ -55,4 +55,114 @@ export function imageLinkFor(cache: CachedMetadata | null, properties: string, i
     if (IMAGE_FILE.test(link) && !/^[a-z][a-z0-9+.-]*:/i.test(link)) return link;
   }
   return null;
+}
+
+/** One vault picture, in the order the card tries it. */
+export interface CardPicture {
+  url: string;
+  /** SVG or authored small picture: keep all of it in the frame. */
+  whole: boolean;
+  /** Vertical crop position as a percentage, if the note specifies one. */
+  y?: number;
+}
+
+/** The note's appearance data for a picture frame with no picture. */
+export interface PictureStandIn {
+  icon: string;
+  color: string;
+}
+
+/** The maximum authored width that counts as a small picture. */
+export const SMALL_PICTURE_WIDTH = 120;
+
+interface NoteEmbed {
+  link: string;
+  cover: boolean;
+  small: boolean;
+}
+
+function embedPicture(embed: ReferenceCache): NoteEmbed | null {
+  const link = imageLink(embed.link);
+  if (!link) return null;
+  const original = embed.original ?? "";
+  const wiki = /^!\[\[([^\]]*)\]\]/.exec(original);
+  const md = /^!\[([^\]]*)\]\(/.exec(original);
+  const hints = wiki ? wiki[1].split("|").slice(1) : md ? md[1].split("|") : (embed.displayText ?? "").split("|");
+  const labels = hints.map((hint) => hint.trim().toLowerCase());
+  const sized = labels.find((hint) => /^\d+(?:x\d+)?$/.test(hint));
+  return {
+    link,
+    cover: labels.includes("cover"),
+    small: sized !== undefined && Number.parseInt(sized, 10) <= SMALL_PICTURE_WIDTH,
+  };
+}
+
+function cropY(cache: CachedMetadata | null): number | undefined {
+  for (const key of ["banner_y", "banner-y"]) {
+    const value = firstValue(propertyValue(cache, key)).trim();
+    if (!/^[+-]?\d+(?:\.\d+)?%?$/.test(value)) continue;
+    return Math.max(0, Math.min(100, Number.parseFloat(value)));
+  }
+  return undefined;
+}
+
+/** Only a color can affect a stand-in's fill. Icon names are passed to Obsidian's icon lookup. */
+export function pictureStandIn(cache: CachedMetadata | null): PictureStandIn {
+  const icon = firstValue(propertyValue(cache, "icon")).trim() || firstValue(propertyValue(cache, "banner_icon")).trim();
+  const value = firstValue(propertyValue(cache, "color")).trim();
+  const color = /^(?:#[0-9a-f]{3,8}|[a-z]+|(?:rgb|hsl)a?\([0-9.+,% /-]+\))$/i.test(value) ? value : "";
+  return { icon, color };
+}
+
+/** Find local candidates in priority order, following at most one linked note per property. */
+export function pictureCandidates(
+  app: App, file: TFile, cache: CachedMetadata | null, properties: string, includeEmbeds = true
+): CardPicture[] {
+  if (app.vault.getAbstractFileByPath(file.path) !== file) return [];
+  const keys = splitList(properties);
+  const pictures: CardPicture[] = [];
+  const seenPictures = new Set<string>();
+  const seenNotes = new Set([file.path]);
+  const position = cropY(cache);
+  const add = (image: TFile, y: number | undefined, small = false) => {
+    if (seenPictures.has(image.path)) return;
+    seenPictures.add(image.path);
+    pictures.push({ url: app.vault.getResourcePath(image), whole: small || /\.svg$/i.test(image.path), y });
+  };
+  const resolve = (link: string, from: TFile): TFile | null => {
+    const target = app.metadataCache.getFirstLinkpathDest(link, from.path);
+    return target && app.vault.getAbstractFileByPath(target.path) === target ? target : null;
+  };
+  const collect = (note: TFile, meta: CachedMetadata | null, follow: boolean): void => {
+    const y = position ?? cropY(meta);
+    for (const key of keys) {
+      for (const raw of asStringList(propertyValue(meta, key))) {
+        const link = follow ? localLink(raw) : imageLink(raw);
+        if (!link) continue;
+        const target = resolve(link, note);
+        if (!target) continue;
+        if (IMAGE_FILE.test(target.path)) add(target, y);
+        else if (follow && target.extension === "md" && !seenNotes.has(target.path)) {
+          seenNotes.add(target.path);
+          collect(target, app.metadataCache.getFileCache(target), false);
+        }
+      }
+    }
+    if (!includeEmbeds) return;
+    const covers: NoteEmbed[] = [];
+    const ordinary: NoteEmbed[] = [];
+    for (const cached of meta?.embeds ?? []) {
+      const embed = embedPicture(cached);
+      if (embed?.cover) covers.push(embed);
+      else if (embed && !embed.small) ordinary.push(embed);
+    }
+    for (const embed of [...covers, ...ordinary]) {
+      const target = resolve(embed.link, note);
+      if (target && IMAGE_FILE.test(target.path)) add(target, y, embed.small);
+    }
+  };
+
+  if (IMAGE_FILE.test(file.path)) add(file, position);
+  else if (file.extension === "md") collect(file, cache, true);
+  return pictures;
 }

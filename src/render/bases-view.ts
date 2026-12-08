@@ -28,7 +28,7 @@ import {
 import { baseFields } from "../compose/base-fields";
 import { basesCardDesign, basesDesignMenu, basesFoldKey, toggleFold, viewOptions } from "../compose/bases-options";
 import { BatchLoader } from "../compose/batches";
-import { imageUrlFor } from "../compose/vault";
+import { pictureCandidates } from "../compose/images";
 import { buildCard, type CardContext, type CardItem } from "../compose/card";
 import type { DekCache } from "../compose/dek-cache";
 import { cardImageOf } from "../settings/normalize";
@@ -139,7 +139,7 @@ class HomeCardsBasesView extends BasesView {
       fields: [],
       design,
       image: cardImageOf(design),
-      imageUrl: (file, cache) => imageUrlFor(app, file, cache, pictures, design.picture === "automatic"),
+      pictures: (file, cache) => pictureCandidates(app, file, cache, pictures, design.picture === "automatic"),
       icons: await services.icons.for(settings),
     };
     // A newer render may have started while the icons loaded.

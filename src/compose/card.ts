@@ -7,6 +7,7 @@ import type { CachedMetadata, TFile } from "obsidian";
 import type { CardImage, HomeCardsSettings, SectionCardDesign } from "../settings/schema";
 import type { CardField } from "./base-fields";
 import { fieldLabel, fieldValue } from "./conditions";
+import { pictureStandIn, type CardPicture, type PictureStandIn } from "./images";
 import { formatField, projectFields } from "./projection";
 import { tagsOf } from "./scope";
 import { cleanTitle } from "./text";
@@ -39,6 +40,9 @@ export interface CardItem {
   fields: readonly CardField[];
   /** Resource URL of the card's image; null when it shows none. */
   image: string | null;
+  /** In order, so a corrupt image can hand its place to the next one. */
+  pictures: readonly CardPicture[];
+  standIn?: PictureStandIn;
   imageMode: CardImage;
   /**
    * What the section shows for images, whether or not this note has one.
@@ -68,6 +72,8 @@ export interface CardContext {
   design?: SectionCardDesign;
   /** Finds a card's image; omitted where images are not offered. */
   imageUrl?: (file: TFile, cache: CachedMetadata | null) => string | null;
+  /** Ordered vault pictures and framing metadata. */
+  pictures?: (file: TFile, cache: CachedMetadata | null) => readonly CardPicture[];
   /** Typify icons by lowercase type; empty when the feature is off. */
   icons: ReadonlyMap<string, string>;
   /** Omit to leave deks `null` for the renderer to fill lazily. */
@@ -118,7 +124,12 @@ export async function buildCard(ctx: CardContext, file: TFile, lead?: string): P
       fields.push({ name: label.charAt(0).toUpperCase() + label.slice(1), text, render: (el) => { el.textContent = text; } });
     }
   }
-  const image = ctx.image !== "none" && ctx.imageUrl ? ctx.imageUrl(file, cache) : null;
+  const pictureSlot = ctx.image !== "none" && Boolean(ctx.pictures || ctx.imageUrl);
+  const legacyUrl = pictureSlot && !ctx.pictures ? ctx.imageUrl?.(file, cache) : null;
+  const pictures = pictureSlot
+    ? ctx.pictures?.(file, cache) ?? (legacyUrl ? [{ url: legacyUrl, whole: false }] : [])
+    : [];
+  const image = pictures[0]?.url ?? null;
 
   return {
     file,
@@ -134,8 +145,10 @@ export async function buildCard(ctx: CardContext, file: TFile, lead?: string): P
     meta,
     fields,
     image,
+    pictures,
+    standIn: pictureSlot ? pictureStandIn(cache) : undefined,
     imageMode: image ? ctx.image : "none",
-    imageSlot: ctx.imageUrl ? ctx.image : "none",
+    imageSlot: pictureSlot ? ctx.image : "none",
     search: [file.basename, rubric, dek ?? "", meta, underTitle, ...fields.map((field) => field.text), ...tags].join(" ").toLowerCase(),
   };
 }

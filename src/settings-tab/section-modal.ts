@@ -13,7 +13,8 @@
 import { Modal, Setting, type App, type DropdownComponent, type TFile } from "obsidian";
 import { buildCard, type DekSource } from "../compose/card";
 import { RELATE_INCOMPATIBLE, type RelateStatus } from "../compose/relate";
-import { discoverPropertyTypes, imageUrlFor } from "../compose/vault";
+import { pictureCandidates } from "../compose/images";
+import { discoverPropertyTypes } from "../compose/vault";
 import { renderCardPreview } from "../render/card";
 import { cardImageOf, sectionCardDesign } from "../settings/normalize";
 import { isVaultNote } from "../vault-note";
@@ -367,7 +368,7 @@ export class SectionModal extends Modal {
         fields: design.propertiesShown,
         design: { ...design, propertiesShown: [...design.propertiesShown] },
         image: cardImageOf(design),
-        imageUrl: (note, cache) => imageUrlFor(this.app, note, cache, settings.imageProperties, design.picture === "automatic"),
+        pictures: (note, cache) => pictureCandidates(this.app, note, cache, settings.imageProperties, design.picture === "automatic"),
         icons: new Map(),
         deks: this.context.getDek,
       }, file);

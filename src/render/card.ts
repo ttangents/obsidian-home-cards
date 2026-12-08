@@ -7,6 +7,7 @@
 import { Keymap, setIcon, setTooltip, type PaneType, type TFile } from "obsidian";
 import type { CardField } from "../compose/base-fields";
 import type { CardItem } from "../compose/card";
+import { SMALL_PICTURE_WIDTH, type CardPicture } from "../compose/images";
 import type { HomeCardsSettings, SectionKind } from "../settings/schema";
 
 export type CardOptions = Pick<HomeCardsSettings, "showGlyph" | "showRubric" | "showDeks">;
@@ -60,35 +61,50 @@ export function paneFor(evt: MouseEvent | KeyboardEvent): PaneType | false {
   return where === true ? "tab" : where;
 }
 
-/**
- * A card image: decorative (the title names the note), loaded lazily and
- * decoded off the main thread. `onFail` runs when the file cannot load.
- */
-function renderImage(parent: HTMLElement, src: string, onFail: () => void): HTMLImageElement {
-  const img = parent.createEl("img", { attr: { src, alt: "", loading: "lazy", decoding: "async", draggable: "false" } });
-  img.addEventListener("error", onFail, { once: true });
-  return img;
+/** Use one image element, keeping its frame in place between local candidates. */
+function renderImage(parent: HTMLElement, pictures: readonly CardPicture[], cls: string, onExhausted: () => void): void {
+  const image = parent.createEl("img", {
+    cls, attr: { alt: "", loading: "lazy", decoding: "async", draggable: "false" },
+  });
+  const remaining = pictures[Symbol.iterator]();
+  let expectedWhole = false;
+  const next = () => {
+    const candidate = remaining.next().value;
+    if (!candidate) {
+      image.remove();
+      onExhausted();
+      return;
+    }
+    expectedWhole = candidate.whole;
+    image.toggleClass("is-whole-picture", expectedWhole);
+    if (candidate.y === undefined) image.style.removeProperty("--_hc-picture-position");
+    else image.style.setProperty("--_hc-picture-position", `center ${candidate.y}%`);
+    image.src = candidate.url;
+  };
+  image.addEventListener("error", next);
+  image.addEventListener("load", () => {
+    image.toggleClass("is-whole-picture", expectedWhole || (image.naturalWidth > 0 && image.naturalWidth <= SMALL_PICTURE_WIDTH));
+  });
+  next();
 }
 
-/**
- * The card's media beside its title: the note's image, or, for a note
- * without one, a tile with its type icon or initial in the same place.
- * An image that fails to load becomes the tile.
- */
-function renderMedia(head: HTMLElement, card: CardItem): void {
-  const tile = () => {
-    const el = createSpan({ cls: "hc-thumb is-tile", attr: { "aria-hidden": "true" } });
-    if (card.icon) setIcon(el, card.icon);
-    if (!el.firstElementChild) el.setText(card.title.charAt(0).toUpperCase());
-    return el;
-  };
-  if (!card.image) {
-    head.append(tile());
-    return;
+/** The note's icon or initial, with its optional tint. */
+function standIn(parent: HTMLElement, card: CardItem, cls: string): void {
+  const tile = parent.createSpan({ cls, attr: { "aria-hidden": "true" } });
+  const icon = card.standIn?.icon || card.icon;
+  if (icon) setIcon(tile, icon);
+  if (!tile.firstElementChild) {
+    tile.setText(/\p{Extended_Pictographic}/u.test(icon) && Array.from(icon).length <= 8
+      ? icon : Array.from(card.title)[0]?.toUpperCase() ?? "");
   }
-  const img = renderImage(head, card.image, () => img.replaceWith(tile()));
-  img.addClass("hc-thumb");
-  head.append(img);
+  const color = card.standIn?.color;
+  if (color && CSS.supports("color", color)) tile.style.setProperty("--_hc-picture-tint", color);
+}
+
+function renderMedia(head: HTMLElement, card: CardItem): void {
+  if (card.pictures.length) {
+    renderImage(head, card.pictures, "hc-thumb", () => standIn(head, card, "hc-thumb is-tile"));
+  } else standIn(head, card, "hc-thumb is-tile");
 }
 
 function renderGlyph(head: HTMLElement, card: CardItem): HTMLElement {
@@ -186,7 +202,7 @@ export function renderCardPreview(parent: HTMLElement, card: CardItem, opts: Car
     el.addClass("has-glyph");
     renderGlyph(head, card);
   }
-  if (design === "cover" || design === "poster") renderCover(el, card);
+  if (picture && (design === "cover" || design === "poster")) renderCover(el, card, design);
 
   const showsSummary = card.design ? card.design.summaryLines > 0 : opts.showDeks;
   if (design === "row") return el;
@@ -210,15 +226,22 @@ export function renderCardPreview(parent: HTMLElement, card: CardItem, opts: Car
   return el;
 }
 
-/** A missing or failed picture falls back to a text card. */
-function renderCover(el: HTMLElement, card: CardItem): void {
-  if (!card.image) return;
-  el.addClass("has-cover");
+/** Poster can fall back to text. Cover keeps a stand-in only where there are multiple columns. */
+function renderCover(el: HTMLElement, card: CardItem, design: "cover" | "poster"): void {
+  if (design === "poster" && !card.pictures.length) return;
   const cover = el.createDiv({ cls: "hc-cover" });
-  renderImage(cover, card.image, () => {
-    cover.remove();
-    el.removeClass("has-cover");
-  });
+  el.addClass("has-cover");
+  const missing = () => {
+    if (design === "poster") {
+      cover.remove();
+      el.removeClass("has-cover");
+      return;
+    }
+    cover.addClass("is-placeholder");
+    standIn(cover, card, "hc-cover-stand-in");
+  };
+  if (card.pictures.length) renderImage(cover, card.pictures, "", missing);
+  else missing();
 }
 
 function renderCard(

@@ -7,6 +7,7 @@
 import type { App } from "obsidian";
 import type { HomeCardsSettings, SectionConfig } from "../settings/schema";
 import { cardImageOf, sectionCardDesign } from "../settings/normalize";
+import { pictureCandidates } from "./images";
 import { buildCard, type CardContext, type CardItem, type DekSource } from "./card";
 import { rankSection, type Ranked } from "./rank";
 import type { ActivityFacts } from "./activity";
@@ -144,7 +145,7 @@ export async function composePage(
         fields: design.propertiesShown,
         design,
         image: cardImageOf(design),
-        imageUrl: (f, cache) => vault.imageUrl(f, cache, settings.imageProperties, design.picture === "automatic"),
+        pictures: (f, cache) => pictureCandidates(app, f, cache, settings.imageProperties, design.picture === "automatic"),
         icons,
         deks,
       };

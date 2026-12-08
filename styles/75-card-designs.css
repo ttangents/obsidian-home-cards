@@ -45,8 +45,9 @@
   order: -1;
   aspect-ratio: var(--hc-cover-ratio, var(--_hc-cover-ratio));
 }
-.hc-designed .hc-cover img { object-position: center; }
-.hc-designed[data-picture-fit="whole"] :is(.hc-cover img, img.hc-thumb) {
+.hc-designed :is(.hc-cover img, .hc-thumb) { object-position: var(--_hc-picture-position, center); }
+.hc-designed[data-picture-fit="whole"] :is(.hc-cover img, img.hc-thumb),
+.hc-designed img.is-whole-picture {
   object-fit: contain;
   object-position: center;
 }
@@ -146,4 +147,32 @@
   .home-cards .hc-designed[data-design="row"]:hover {
     background: color-mix(in srgb, var(--background-modifier-hover) 70%, transparent);
   }
+}
+
+/* Match the two-column threshold in the grid's minmax, including the theme's card width.
+   Collapse the placeholder's height and undo its flex gap when only one column fits. */
+.home-cards[data-view="grid"] .hc-grid { container-type: inline-size; }
+.hc-grid > .hc-designed[data-design="cover"]:has(.hc-cover.is-placeholder) {
+  --_hc-two-columns: calc(2 * var(--hc-card-min, var(--_hc-card-min)) + var(--hc-grid-gap, var(--hc-gap, var(--_hc-grid-gap))));
+  --_hc-placeholder-room: calc((100cqw - var(--_hc-two-columns) + 0.5px) * 4096);
+  padding-top: clamp(0px, calc(-1 * var(--_hc-placeholder-room)), var(--hc-card-padding, var(--_hc-card-padding)));
+}
+.hc-grid .hc-cover.is-placeholder {
+  max-block-size: max(0px, var(--_hc-placeholder-room));
+  margin-block-end: clamp(calc(-1 * var(--_hc-card-inner)), var(--_hc-placeholder-room), var(--size-2-2));
+  display: grid;
+}
+.hc-cover-stand-in {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  min-block-size: 0;
+  color: var(--text-muted);
+  font-size: var(--h2-size, 1.5em);
+}
+.hc-designed .is-tile[style], .hc-cover-stand-in[style] {
+  background-color: color-mix(in srgb, var(--_hc-picture-tint) 35%, var(--background-secondary));
+}
+.home-cards[data-view="rows"] .hc-grid > .hc-designed[data-design="cover"]:has(.hc-cover.is-placeholder) {
+  padding-top: var(--size-4-2);
 }

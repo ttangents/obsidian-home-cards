@@ -248,8 +248,6 @@ class HomeCardsBasesView extends BasesView {
         if (token !== this.generation) return;
         // Loading on its own resumes only once cards draw again.
         if (loader.undrawn(g) < before) failed = false;
-        const button = buttons[g];
-        if (pressed || (button && holdsFocus(button) && !loader.undrawn(g))) afterShowMore(latest[g], live);
       } catch (err) {
         failed = true;
         console.error("Home Cards: could not build more cards", err);
@@ -257,7 +255,12 @@ class HomeCardsBasesView extends BasesView {
         if (why === "auto") loading = false;
         section.removeAttribute("aria-busy");
       }
-      if (token === this.generation) update();
+      if (token !== this.generation) return;
+      // Even when a later group in the batch failed, this group's new
+      // cards are in: hand focus to them before their button can go.
+      const button = buttons[g];
+      if (pressed || (button && holdsFocus(button) && !loader.undrawn(g))) afterShowMore(latest[g], live);
+      update();
     };
     this.stopRender = () => {
       loader.cancel();

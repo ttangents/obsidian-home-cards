@@ -5,6 +5,7 @@
 
 import type { CachedMetadata, TFile } from "obsidian";
 import type { CardImage, HomeCardsSettings } from "../settings/schema";
+import type { CardField } from "./base-fields";
 import { projectFields } from "./projection";
 import { tagsOf } from "./scope";
 import { cleanTitle } from "./text";
@@ -25,6 +26,11 @@ export interface CardItem {
   dek: string | null;
   /** Footer line: why the card is here, then its fields or the sort value, then the file size. */
   meta: string;
+  /**
+   * Named values drawn by Obsidian, shown in place of the footer line:
+   * a Bases view's chosen properties (see base-fields.ts). Empty elsewhere.
+   */
+  fields: readonly CardField[];
   /** Resource URL of the card's image; null when it shows none. */
   image: string | null;
   imageMode: CardImage;
@@ -101,6 +107,7 @@ export async function buildCard(ctx: CardContext, file: TFile, lead?: string): P
     tags,
     dek,
     meta,
+    fields: [],
     image,
     imageMode: image ? ctx.image : "none",
     imageSlot: ctx.imageUrl ? ctx.image : "none",

@@ -5,6 +5,7 @@
  */
 
 import { Keymap, setIcon, setTooltip, type PaneType, type TFile } from "obsidian";
+import type { CardField } from "../compose/base-fields";
 import type { CardItem } from "../compose/card";
 import type { HomeCardsSettings, SectionKind } from "../settings/schema";
 
@@ -130,6 +131,29 @@ function renderDek(el: HTMLElement, card: CardItem): void {
   });
 }
 
+/** Controls inside a drawn value that act on their own, not as part of the card. */
+const OWN_CONTROLS = "a, input, button, select, textarea";
+
+/**
+ * A Bases card's chosen properties, one to a line: the name, then the
+ * value as Obsidian draws it. A link or checkbox in a value does what it
+ * does in Bases, without also opening the card's note.
+ */
+function renderFields(el: HTMLElement, fields: readonly CardField[]): void {
+  const list = el.createEl("dl", { cls: "hc-fields" });
+  for (const field of fields) {
+    const row = list.createDiv({ cls: "hc-field" });
+    row.createEl("dt", { text: field.name });
+    field.render(row.createEl("dd"));
+  }
+  const own = (evt: Event) => {
+    if (evt.target instanceof Element && evt.target.closest(OWN_CONTROLS)) evt.stopPropagation();
+  };
+  list.addEventListener("click", own);
+  list.addEventListener("auxclick", own);
+  list.addEventListener("keydown", own);
+}
+
 /** Fill a lazily rendered dek, in the same voice the eager path uses. */
 export function settleDek(el: HTMLElement, dek: string): void {
   delete el.dataset.hcPending;
@@ -178,7 +202,8 @@ function renderCard(
   if (opts.showDeks) renderDek(el, card);
   // A card known to have no sentence; the rows layout sizes its image to one line.
   el.toggleClass("no-dek", !opts.showDeks || card.dek === "");
-  if (card.meta) el.createEl("footer", { cls: "hc-foot", text: card.meta });
+  if (card.fields.length) renderFields(el, card.fields);
+  else if (card.meta) el.createEl("footer", { cls: "hc-foot", text: card.meta });
 
   const go = (evt: MouseEvent | KeyboardEvent) => actions.open(card.file, paneFor(evt));
   el.addEventListener("click", go);

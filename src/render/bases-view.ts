@@ -7,8 +7,18 @@
  * viewport, through the plugin's shared dek cache.
  */
 
-import { BasesView, type App, type EventRef, type HoverParent, type Plugin, type QueryController } from "obsidian";
-import { buildCard, type CardContext } from "../compose/card";
+import {
+  BasesView,
+  type App,
+  type BasesEntry,
+  type BasesPropertyId,
+  type EventRef,
+  type HoverParent,
+  type Plugin,
+  type QueryController,
+} from "obsidian";
+import { baseFields } from "../compose/base-fields";
+import { buildCard, type CardContext, type CardItem } from "../compose/card";
 import type { DekCache } from "../compose/dek-cache";
 import type { SettingsAccess } from "../settings/store";
 import { applyAppearance } from "./appearance";
@@ -99,6 +109,7 @@ class HomeCardsBasesView extends BasesView {
     const { app, services } = this;
     const settings = services.store.settings;
     const groups = this.data.groupedData;
+    const order = this.config.getOrder();
 
     // No dek source: deks stay null and fill in on scroll.
     const ctx: CardContext = {
@@ -113,7 +124,7 @@ class HomeCardsBasesView extends BasesView {
     const sections = await Promise.all(
       groups.map(async (group) => ({
         title: group.hasKey() ? (group.key?.toString() ?? "") : "",
-        cards: await Promise.all(group.entries.map((entry) => buildCard(ctx, entry.file))),
+        cards: await Promise.all(group.entries.map(async (entry) => this.withFields(await buildCard(ctx, entry.file), entry, order))),
       }))
     );
     if (token !== this.generation) return;
@@ -133,6 +144,21 @@ class HomeCardsBasesView extends BasesView {
         if (token === this.generation) settleDek(el, dek);
       });
     });
+  }
+
+  /**
+   * The properties chosen in the base's Properties menu, drawn by
+   * Obsidian, in place of the footer; with none chosen, the footer stays.
+   */
+  private withFields(card: CardItem, entry: BasesEntry, order: readonly BasesPropertyId[]): CardItem {
+    const fields = baseFields(
+      order,
+      (id) => this.config.getDisplayName(id),
+      (id) => entry.getValue(id),
+      (value, el) => value.renderTo(el, this.app.renderContext)
+    );
+    if (!fields.length) return card;
+    return { ...card, fields, search: [card.search, ...fields.map((f) => f.text.toLowerCase())].join(" ") };
   }
 
   private stopObserving(): void {

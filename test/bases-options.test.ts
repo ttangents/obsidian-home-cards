@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "vitest";
-import { BASES_FOLDS_MAX, basesFoldKey, basesOptionsMenu, readBasesOptions, toggleFold } from "../src/compose/bases-options";
+import { BASES_FOLDS_MAX, basesFoldKey, basesOptionsMenu, readBasesOptions, toggleFold, viewOptions } from "../src/compose/bases-options";
 
 const reader = (stored: Record<string, unknown>) => (key: string) => stored[key];
 
@@ -36,6 +36,17 @@ test("a group's fold key names the place, the view and the group", () => {
   assert.notEqual(basesFoldKey("A#B.base", "C", "x"), basesFoldKey("A.base", "B#C", "x"));
   assert.notEqual(basesFoldKey("A.base", "View", "x"), basesFoldKey("B.base", "View", "x"));
   assert.notEqual(basesFoldKey("A.base", "One", "x"), basesFoldKey("A.base", "Two", "x"));
+  assert.notEqual(basesFoldKey("A.base", "View", "Fiction"), basesFoldKey("A.base", "View", "History"), "two groups of one view");
+});
+
+test("folding one group and reopening keeps that group folded and no other", () => {
+  const fiction = basesFoldKey("A.base", "View", "Fiction");
+  const history = basesFoldKey("A.base", "View", "History");
+  const stored = toggleFold([], fiction, true);
+  // Reopening reads the stored keys afresh.
+  const reopened = new Set(JSON.parse(JSON.stringify(stored)) as string[]);
+  assert.equal(reopened.has(fiction), true);
+  assert.equal(reopened.has(history), false);
 });
 
 test("folding adds a key once, newest last; unfolding removes it", () => {
@@ -51,11 +62,10 @@ test("the remembered folds stay within their limit, the oldest going first", () 
   const many = Array.from({ length: BASES_FOLDS_MAX }, (_, i) => `k${i}`);
   const kept = toggleFold(many, "new", true);
   assert.equal(kept.length, BASES_FOLDS_MAX);
-  assert.equal(kept[0], "k1");
-  assert.equal(kept[kept.length - 1], "new");
+  assert.deepEqual(kept, [...many.slice(1), "new"]);
 });
 
-test("the Bases view reads its options and never writes the base or any file", () => {
+test("opening the Bases view does not write its .base file or any note", () => {
   // A guard on the source: the byte-for-byte check of a .base file needs
   // Obsidian itself (see Roadmap r14).
   for (const file of ["src/render/bases-view.ts", "src/compose/bases-options.ts", "src/compose/batches.ts"]) {
@@ -109,6 +119,24 @@ test("the picture property offers note properties only", () => {
   assert.equal(property.filter("note.cover"), true);
   assert.equal(property.filter("file.name"), false);
   assert.equal(property.filter("formula.picture"), false);
+});
+
+test("the picture property defaults to Automatic, the plugin's own picture properties", () => {
+  const property = option({ image: "cover" }, "imageProperty");
+  assert.ok(property?.type === "property");
+  assert.equal(property.default, undefined, "no property is chosen for the reader");
+  assert.equal(property.placeholder, "Automatic");
+});
+
+test("the view reads its options through the base's config, by the keys the menu stores", () => {
+  for (const key of menu({}).map((o) => ("key" in o ? o.key : ""))) assert.ok(["layout", "image", "imageProperty"].includes(key));
+  assert.deepEqual(viewOptions(config({})), { layout: "grid", image: "none", imageProperty: null });
+  assert.deepEqual(viewOptions(config({ layout: "rows", image: "thumbnail", imageProperty: "note.poster" })), {
+    layout: "rows",
+    image: "thumbnail",
+    imageProperty: "poster",
+  });
+  for (const image of ["none", "thumbnail", "cover"]) assert.equal(viewOptions(config({ image })).image, image);
 });
 
 test("layout and picture are always shown", () => {

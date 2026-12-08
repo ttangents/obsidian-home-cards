@@ -385,6 +385,7 @@ function renderHead(
   const paint = (collapsed: boolean) => {
     section.toggleClass("is-collapsed", collapsed);
     toggle.setAttr("aria-expanded", String(!collapsed));
+    toggle.setAttr("aria-label", `${collapsed ? "Expand" : "Collapse"} ${title}`);
     setTooltip(toggle, collapsed ? "Expand section" : "Collapse section", { placement: "left" });
   };
   paint(fold.collapsed);

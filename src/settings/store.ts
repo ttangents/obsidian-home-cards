@@ -30,6 +30,14 @@ import { normalizeSettings } from "./normalize";
 import { defaultSettings, SETTINGS_VERSION, type HomeCardsSettings } from "./schema";
 
 /** What the plugin tells the reader when the stored settings come from a newer Home Cards. */
+/** Told to the reader when the stored settings could not be read before a save. */
+export const UNREAD_SETTINGS_NOTICE =
+  "Home Cards could not read its saved settings, so your change is not saved yet. It will try again the next time you change a setting.";
+
+/** Told to the reader when the stored settings carry a version this build cannot read. */
+export const UNREADABLE_VERSION_NOTICE =
+  "Home Cards cannot read the version of its saved settings, so your change is not saved. Update Home Cards on every device that syncs this vault.";
+
 export const NEWER_SETTINGS_NOTICE =
   "Home Cards: your settings come from a newer version of Home Cards. Update Home Cards in Settings → Community plugins. Until then, changes made here are not saved.";
 
@@ -78,6 +86,8 @@ export interface SettingsStoreOptions {
   onNewer?: () => void;
   /** Reports a failure to read or write; the store carries on. */
   onError?: (message: string, err: unknown) => void;
+  /** Tells the reader that an edit was kept but not saved, in their words. */
+  onUnsaved?: (notice: string) => void;
 }
 
 /** The parts of the store that views and editors use. */
@@ -202,12 +212,14 @@ export class SettingsStore implements SettingsAccess {
     } catch (err) {
       this.dirty = true;
       this.options.onError?.("Home Cards: could not read the stored settings, so the change is not saved yet", err);
+      this.options.onUnsaved?.(UNREAD_SETTINGS_NOTICE);
       return false;
     }
     const version = versionForSave(stored);
     if (version === "unreadable") {
       this.dirty = true;
       this.options.onError?.("Home Cards: the stored settings carry a version this build cannot read, so the change is not saved", stored);
+      this.options.onUnsaved?.(UNREADABLE_VERSION_NOTICE);
       return false;
     }
     if (version > SETTINGS_VERSION) {

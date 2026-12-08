@@ -20,13 +20,25 @@
 /* Below the cards: when it comes within a screen, the next batch is built. */
 .hc-batch-sentinel { height: 1px; }
 
-/* New note: a quiet + at the top right, always visible. */
+/* New note: a labelled button for the whole view, at its top left, so
+   it is not read as belonging to the first group. */
 .hc-bases-bar {
   display: flex;
-  justify-content: flex-end;
-  margin-bottom: var(--size-2-2);
+  margin-bottom: var(--size-4-2);
 }
-.hc-bases-bar .hc-create { opacity: 1; }
+.hc-bases-bar .hc-new-note {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-2-2);
+  padding: var(--size-2-2) var(--size-4-2);
+  opacity: 1;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  cursor: var(--cursor);
+}
+.hc-bases-bar .hc-new-note:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+.hc-new-note-icon { display: inline-flex; }
+.hc-new-note-icon .svg-icon { width: var(--icon-s); height: var(--icon-s); }
 
 .hc-dek[data-hc-pending] {
   min-height: calc(var(--_hc-dek-lines) * var(--line-height-normal) * 1em);

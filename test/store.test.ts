@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { setImmediate as settled } from "node:timers/promises";
 import { test } from "vitest";
 import { pruneSnoozes } from "../src/compose/marks";
-import { SettingsStore, type Debounced } from "../src/settings/store";
+import { SettingsStore, UNREADABLE_VERSION_NOTICE, UNREAD_SETTINGS_NOTICE, type Debounced } from "../src/settings/store";
 import type { HomeCardsSettings } from "../src/settings/schema";
 
 /** data.json on a fake disk, a timer the test fires by hand, and a record of saves. */
@@ -370,6 +370,7 @@ test("a save waits for the one before it, so checks and saves never interleave",
 test("a stored version that cannot be read stops the save and keeps the edit for later", async () => {
   for (const stored of [{ version: "4" }, { version: 2.5 }, { version: -1 }, { version: null }]) {
     const errors: string[] = [];
+    const notices: string[] = [];
     const disk = { data: stored as unknown };
     const saves: unknown[] = [];
     const store = new SettingsStore({
@@ -382,45 +383,124 @@ test("a stored version that cannot be read stops the save and keeps the edit for
       },
       debounce: () => Object.assign(() => undefined, { cancel: () => undefined }),
       onError: (message) => errors.push(message),
+      onUnsaved: (notice) => notices.push(notice),
     });
     await store.load();
     store.settings.greetingName = "Sam";
     await store.commit();
     assert.equal(saves.length, 0, JSON.stringify(stored));
     assert.equal(store.pending, true, "the edit waits for a readable file");
+    assert.equal(store.settings.greetingName, "Sam", "the edit stays in memory");
     assert.equal(errors.length, 1);
-    // Once the file is readable again, the next save goes through.
+    assert.deepEqual(notices, [UNREADABLE_VERSION_NOTICE], "the reader is told the change is not saved");
+    // Once the file is readable again, a plain write, which marks nothing
+    // as edited, saves the kept edit.
     disk.data = {};
-    await store.commit();
+    assert.equal(await store.write(), true);
     assert.equal(saves.length, 1);
+    assert.equal((saves[0] as { greetingName: string }).greetingName, "Sam");
     assert.equal(store.pending, false);
   }
 });
 
 test("a failure to read the stored settings before saving stops the save and keeps the edit", async () => {
   let readable = true;
-  const saves: unknown[] = [];
+  const saves: { greetingName: string }[] = [];
   const errors: string[] = [];
+  const notices: string[] = [];
   const store = new SettingsStore({
     storage: {
       load: () => (readable ? Promise.resolve({}) : Promise.reject(new Error("file busy"))),
       save: (settings) => {
-        saves.push(settings);
+        saves.push(structuredClone(settings));
         return Promise.resolve();
       },
     },
     debounce: () => Object.assign(() => undefined, { cancel: () => undefined }),
     onError: (message) => errors.push(message),
+    onUnsaved: (notice) => notices.push(notice),
   });
   await store.load();
   readable = false;
+  store.settings.greetingName = "Sam";
   await store.commit();
   assert.equal(saves.length, 0);
   assert.equal(store.pending, true);
+  assert.equal(store.settings.greetingName, "Sam", "the edit stays in memory");
   assert.match(errors[0] ?? "", /not saved/);
+  assert.deepEqual(notices, [UNREAD_SETTINGS_NOTICE], "the reader is told the change is not saved yet");
   readable = true;
-  await store.write();
-  assert.equal(saves.length, 1);
+  assert.equal(await store.write(), true);
+  assert.deepEqual(saves.map((x) => x.greetingName), ["Sam"]);
+});
+
+test("every way of saving waits in the one queue, and checks again when its turn comes", async () => {
+  const ways: Record<string, (store: SettingsStore, fire: () => void) => Promise<unknown>> = {
+    "the delayed save after a keystroke": (store, fire) => {
+      store.touch();
+      fire();
+      return Promise.resolve();
+    },
+    "an immediate save": (store) => store.commit(),
+    "a flush when an editor closes": (store) => {
+      store.touch();
+      return store.flush();
+    },
+    "the write when the plugin unloads": (store) => {
+      store.touch();
+      return store.write();
+    },
+  };
+  for (const [way, save] of Object.entries(ways)) {
+    const newer = await newerSettings();
+    const events: string[] = [];
+    const disk = { data: {} as unknown };
+    const landings: (() => void)[] = [];
+    let scheduled: (() => void) | null = null;
+    let newerNotices = 0;
+    const store = new SettingsStore({
+      storage: {
+        load: () => {
+          events.push("check");
+          return Promise.resolve(structuredClone(disk.data));
+        },
+        save: (settings) => {
+          const written = structuredClone(settings);
+          events.push(`save ${written.greetingName}`);
+          return new Promise<void>((resolve) =>
+            landings.push(() => {
+              disk.data = written;
+              events.push(`landed ${written.greetingName}`);
+              resolve();
+            }),
+          );
+        },
+      },
+      debounce: (run) => Object.assign(() => void (scheduled = run), { cancel: () => void (scheduled = null) }),
+      onNewer: () => newerNotices++,
+    });
+    await store.load();
+    events.length = 0;
+    // A save is in flight and held open.
+    store.settings.greetingName = "First";
+    const first = store.commit();
+    await settled();
+    assert.deepEqual(events, ["check", "save First"], way);
+    // This way of saving is asked for meanwhile: it neither checks nor saves yet.
+    store.settings.greetingName = "Second";
+    const second = save(store, () => scheduled?.());
+    await settled();
+    assert.deepEqual(events, ["check", "save First"], `${way} started early`);
+    // The first save lands, and settings from a newer Home Cards arrive by sync.
+    landings.shift()?.();
+    disk.data = structuredClone(newer);
+    await Promise.all([first, second]);
+    await settled();
+    assert.deepEqual(events, ["check", "save First", "landed First", "check"], way);
+    assert.deepEqual(disk.data, newer, `${way} saved over newer settings`);
+    assert.equal(store.settings.greetingName, "Second", `${way} lost the edit`);
+    assert.equal(newerNotices, 1, `${way} did not tell the reader`);
+  }
 });
 
 test("settings without a version still save, as the oldest shape", async () => {

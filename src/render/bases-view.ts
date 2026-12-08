@@ -16,7 +16,6 @@ import {
   BasesView,
   FileView,
   setIcon,
-  setTooltip,
   type App,
   type BasesEntry,
   type BasesPropertyId,
@@ -61,6 +60,13 @@ class HomeCardsBasesView extends BasesView {
   private readonly root: HTMLElement;
   /** Invalidates async renders that land after newer data or an unload. */
   private generation = 0;
+  /**
+   * Whether the reader has scrolled since the view opened. Until then the
+   * view keeps to its first batch (D36), and a batch the sentinel asks
+   * for waits in `pendingLoad`.
+   */
+  private scrolled = false;
+  private pendingLoad: (() => void) | null = null;
   /** Stops this render's batches and observers; replaced on every render. */
   private stopRender: (() => void) | null = null;
   /** Holds the hover preview Obsidian opens for a card. */
@@ -76,6 +82,19 @@ class HomeCardsBasesView extends BasesView {
     super(controller);
     this.root = containerEl.createDiv({ cls: "hc-in-bases" });
     this.actions = cardActions(app, this, this.hover, BASES_VIEW_ID, services.marks);
+    // Scroll events do not bubble; Bases scrolls an ancestor, so listen
+    // on the document while capturing.
+    this.registerDomEvent(
+      containerEl.doc,
+      "scroll",
+      () => {
+        this.scrolled = true;
+        const load = this.pendingLoad;
+        this.pendingLoad = null;
+        load?.();
+      },
+      { capture: true, passive: true }
+    );
     // Settings edits redraw the view; the Component releases the handler.
     // Bases fills `data` only once the query first runs, which for a base
     // in a background tab can come after a settings edit.
@@ -154,7 +173,14 @@ class HomeCardsBasesView extends BasesView {
       const key = basesFoldKey(place, this.config.name, title);
       return renderSection(frame, title, [], settings, this.actions, {
         count: entries.length,
-        fold: { collapsed: folded.has(key), onToggle: (collapsed) => this.rememberFold(key, collapsed) },
+        fold: {
+          collapsed: folded.has(key),
+          onToggle: (collapsed) => {
+            this.rememberFold(key, collapsed);
+            // Opening a group is the reader asking for its cards.
+            if (!collapsed) void this.loadMore(loader, token, sentinel, more);
+          },
+        },
       });
     });
     const deks = dekObserver((path, el) => {
@@ -169,18 +195,22 @@ class HomeCardsBasesView extends BasesView {
       async (entry: BasesEntry) => this.withFields(await buildCard(ctx, entry.file), entry, order),
       (group, first, cards) => {
         for (const el of appendCards(sections[group], cards, settings, this.actions, first)) deks.watch(el);
-      }
+      },
+      (group) => sections[group].hasClass("is-collapsed")
     );
     const sentinel = frame.createDiv({ cls: "hc-batch-sentinel" });
     const more = new IntersectionObserver(
       (entries) => {
         if (!entries.some((e) => e.isIntersecting)) return;
-        void this.loadMore(loader, token, sentinel, more);
+        const load = () => void this.loadMore(loader, token, sentinel, more);
+        if (this.scrolled) load();
+        else this.pendingLoad = load;
       },
       // Build one screen ahead, as deks load.
       { root: null, rootMargin: "100% 0px" }
     );
     this.stopRender = () => {
+      this.pendingLoad = null;
       loader.cancel();
       more.disconnect();
       deks.dispose();
@@ -195,7 +225,7 @@ class HomeCardsBasesView extends BasesView {
     root.dataset.view = options.layout;
     this.renderBar(root);
     root.append(...Array.from(frame.childNodes));
-    if (!loader.done) more.observe(sentinel);
+    if (loader.more) more.observe(sentinel);
   }
 
   /**
@@ -209,11 +239,13 @@ class HomeCardsBasesView extends BasesView {
       const remaining = await loader.next();
       if (token !== this.generation) return;
       if (remaining) more.observe(sentinel);
-      else sentinel.remove();
+      // Cards left only in folded groups wait for the reader to open one.
+      else if (loader.done) sentinel.remove();
     } catch (err) {
       console.error("Home Cards: could not build more cards", err);
     }
   }
+
 
   /**
    * The properties chosen in the base's Properties menu, drawn by
@@ -233,9 +265,9 @@ class HomeCardsBasesView extends BasesView {
   /** The New note button, which opens Bases' own new-note menu for this view. */
   private renderBar(root: HTMLElement): void {
     const bar = root.createDiv({ cls: "hc-bases-bar" });
-    const add = bar.createEl("button", { cls: "hc-create clickable-icon", attr: { "aria-label": "New note" } });
-    setIcon(add, "plus");
-    setTooltip(add, "New note", { placement: "top" });
+    const add = bar.createEl("button", { cls: "hc-create hc-new-note" });
+    setIcon(add.createSpan({ cls: "hc-new-note-icon" }), "plus");
+    add.createSpan({ text: "New note" });
     add.addEventListener("click", () => {
       this.createFileForView().catch((err) => console.error("Home Cards: could not create a note", err));
     });

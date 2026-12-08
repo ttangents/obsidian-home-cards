@@ -67,6 +67,7 @@ export default class HomeCardsPlugin extends Plugin {
     afterReload: () => this.settingsReloaded(),
     onNewer: () => new Notice(NEWER_SETTINGS_NOTICE, 0),
     onError: (message, err) => console.error(message, err),
+    onUnsaved: (notice) => new Notice(notice),
   });
 
   /** Shared by every view. Bounded, and self-invalidating on mtime and settings. */

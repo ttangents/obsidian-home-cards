@@ -58,11 +58,13 @@ import type { BackgroundStore } from "./backgrounds";
 import type { TypifyIcons } from "./legacy-typify";
 import type { PageActions } from "./page-actions";
 import type { ReleaseNotices } from "./release-notices";
-import { paneFor, renderSection, settleDek, type CardActions, type SectionMove } from "./card";
+import { appendCards, paneFor, renderSection, settleDek, type CardActions, type CardMenuContext, type SectionMove } from "./card";
+import { firstDraw, shownCards, wantedCards } from "../compose/page-draw";
+import type { CardItem } from "../compose/card";
 import { pickPage } from "./page-picker";
 import { templateForScope, type NoteTemplate } from "../compose/templates";
 import { registerCardKeys } from "./keyboard";
-import { observeDeks } from "./lazy-deks";
+import { dekObserver } from "./lazy-deks";
 import { renderBackgroundPicker, type BackgroundPicker } from "./swatches";
 import { renderUpdateNotice } from "./whats-new";
 
@@ -121,7 +123,18 @@ export class HomeView extends ItemView implements HoverParent {
   private picker: OpenPicker | null = null;
   /** Cards revealed by "See more", by section id; survives recomposes. */
   private readonly revealed = new Map<string, number>();
-  private disposeDeks: (() => void) | null = null;
+  /** Watches drawn cards for their deks; replaced with each compose. */
+  private deks: { watch: (el: HTMLElement) => void; dispose: () => void } | null = null;
+  /** Each drawn section's cards, by section id; replaced with each compose. */
+  private drawing = new Map<string, SectionCards>();
+  /** Draws sections cut short by the first batch as they near the screen. */
+  private nearing: IntersectionObserver | null = null;
+  /**
+   * Whether the reader has scrolled this page. Until then it keeps to its
+   * first batch of cards (D36), and draws a nearing section asks for wait.
+   */
+  private scrolled = false;
+  private readonly pendingDraws = new Set<string>();
   private readonly actions: CardActions;
   /** Invalidates composes that finish after a newer one or a close. */
   private generation = 0;
@@ -241,6 +254,19 @@ export class HomeView extends ItemView implements HoverParent {
       this.shell?.pickerToggle.focus();
     });
 
+    // Scroll events do not bubble; listen on the document while capturing.
+    this.registerDomEvent(
+      doc,
+      "scroll",
+      () => {
+        this.scrolled = true;
+        const ids = [...this.pendingDraws];
+        this.pendingDraws.clear();
+        for (const id of ids) this.drawWanted(id);
+      },
+      { capture: true, passive: true }
+    );
+
     // Keys work while this page has focus, through its own scope.
     this.scope = new Scope(this.app.scope);
     registerCardKeys(this.scope, () => this.shell?.body ?? null, {
@@ -257,8 +283,7 @@ export class HomeView extends ItemView implements HoverParent {
 
   async onClose(): Promise<void> {
     this.closePicker();
-    this.disposeDeks?.();
-    this.disposeDeks = null;
+    this.stopDrawing();
     this.generation++;
     this.noticeFor = "";
     this.counted = null;
@@ -609,23 +634,75 @@ export class HomeView extends ItemView implements HoverParent {
     });
     // Built detached, then swapped in whole: no intermediate empty state.
     const next = createDiv();
-    if (plan.kind === "empty") next.createDiv({ cls: "hc-empty", text: plan.text });
-    else this.drawSections(next, page, plan);
-    this.disposeDeks?.();
-    shell.body.replaceChildren(...Array.from(next.childNodes));
-    this.applyFilter();
-    // Held-back cards fetch their deks only once revealed and on screen.
-    this.disposeDeks = observeDeks(shell.body, (path, el) => {
+    this.stopDrawing();
+    // Cards fetch their deks only once drawn and on screen.
+    this.deks = dekObserver((path, el) => {
       const file = app.vault.getFileByPath(path);
       if (!file) return;
       void services.dekCache.get(app, file, services.store.settings).then((dek) => settleDek(el, dek));
     });
+    this.nearing = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const id = (entry.target as HTMLElement).dataset.hcFor ?? "";
+          if (this.scrolled) this.drawWanted(id);
+          else this.pendingDraws.add(id);
+        }
+      },
+      // A screen ahead, as deks load.
+      { root: null, rootMargin: "100% 0px" }
+    );
+    if (plan.kind === "empty") next.createDiv({ cls: "hc-empty", text: plan.text });
+    else this.drawSections(next, page, plan);
+    shell.body.replaceChildren(...Array.from(next.childNodes));
+    this.applyFilter();
+  }
+
+  /** Release the previous compose's cards, observers and waiting draws. */
+  private stopDrawing(): void {
+    this.deks?.dispose();
+    this.deks = null;
+    this.nearing?.disconnect();
+    this.nearing = null;
+    this.drawing = new Map();
+    this.pendingDraws.clear();
+  }
+
+  /** Draw a section's cards up to the last one it shows now. */
+  private drawWanted(id: string): void {
+    const section = this.drawing.get(id);
+    if (!section) return;
+    const q = this.query.trim().toLowerCase();
+    const limit = this.revealed.get(id) ?? section.base;
+    this.drawUpTo(section, wantedCards(section.search, limit, section.el.hasClass("is-collapsed"), q));
+    this.applyFilter();
+  }
+
+  /** Draw a section's cards from the first undrawn one up to `count`. */
+  private drawUpTo(section: SectionCards, count: number): void {
+    if (count <= section.drawn) return;
+    const settings = this.services.store.settings;
+    const els = appendCards(
+      section.el,
+      section.cards.slice(section.drawn, count),
+      settings,
+      this.actions,
+      section.drawn,
+      section.menuContext,
+      section.dragId
+    );
+    for (const el of els) this.deks?.watch(el);
+    section.drawn = count;
+    if (section.drawn >= section.cards.length) {
+      section.sentinel?.remove();
+      section.sentinel = null;
+    }
   }
 
   /** Replace the body with one line, such as why the page cannot show. */
   private showLine(shell: Shell, text: string): void {
-    this.disposeDeks?.();
-    this.disposeDeks = null;
+    this.stopDrawing();
     shell.body.replaceChildren();
     shell.body.createDiv({ cls: "hc-empty", text });
   }
@@ -635,6 +712,8 @@ export class HomeView extends ItemView implements HoverParent {
     const { app } = this;
     const settings = this.services.store.settings;
     const collapsed = new Set(this.collapsedIds());
+    const q = this.query.trim().toLowerCase();
+    const sections: SectionCards[] = [];
     for (const planned of plan.sections) {
       const { config, cards, more } = planned.section;
       const from = plan.templateOf(config.id);
@@ -644,11 +723,17 @@ export class HomeView extends ItemView implements HoverParent {
         run: (file) => void this.applyChange(file, move.template, from),
       }));
       const { create, drop } = planned;
-      const el = renderSection(parent, planned.title, cards, settings, this.actions, {
+      const all = [...cards, ...more];
+      const menuContext: CardMenuContext = { sectionKind: config.kind, moves };
+      const dragId = planned.draggable ? config.id : undefined;
+      // Cards are drawn after, in batches; the section starts with none.
+      const el = renderSection(parent, planned.title, [], settings, this.actions, {
         style: { kind: config.kind, classes: cssClassList(config.cssClass) },
-        menuContext: { sectionKind: config.kind, moves },
+        menuContext,
+        count: cards.length,
+        heldBack: more.length > 0,
         create: create ? { tooltip: create.tooltip, run: (evt) => void createNote(app, paneFor(evt), create.template) } : undefined,
-        dragId: planned.draggable ? config.id : undefined,
+        dragId,
         drop: drop
           ? {
               hint: drop.hint,
@@ -658,17 +743,20 @@ export class HomeView extends ItemView implements HoverParent {
               },
             }
           : undefined,
-        emptyText: planned.emptyText,
-        more,
+        emptyText: all.length ? "" : planned.emptyText,
         fold: {
           collapsed: collapsed.has(foldKey(config.id, page)),
-          onToggle: (now) => this.rememberCollapsed(foldKey(config.id, page), now),
+          onToggle: (now) => {
+            this.rememberCollapsed(foldKey(config.id, page), now);
+            // Opening a section is the reader asking for its cards.
+            if (!now) this.drawWanted(config.id);
+          },
         },
         paging: {
           more: () => {
             const shown = this.revealed.get(config.id) ?? cards.length;
             this.revealed.set(config.id, shown + config.count);
-            this.applyFilter();
+            this.drawWanted(config.id);
           },
           fewer: () => {
             this.revealed.delete(config.id);
@@ -681,7 +769,32 @@ export class HomeView extends ItemView implements HoverParent {
       });
       el.dataset.hcSection = config.id;
       el.dataset.hcBase = String(cards.length);
+      const section: SectionCards = {
+        el,
+        cards: all,
+        search: all.map((card) => card.search),
+        base: cards.length,
+        drawn: 0,
+        menuContext,
+        dragId: dragId ?? null,
+        sentinel: null,
+      };
+      this.drawing.set(config.id, section);
+      sections.push(section);
     }
+
+    // Before the reader scrolls, one batch across the page, in page
+    // order (D36); a section cut short draws the rest as it nears.
+    const wants = sections.map((section) => {
+      const id = section.el.dataset.hcSection ?? "";
+      return wantedCards(section.search, this.revealed.get(id) ?? section.base, section.el.hasClass("is-collapsed"), q);
+    });
+    firstDraw(wants).forEach((count, i) => this.drawUpTo(sections[i], count));
+    sections.forEach((section) => {
+      if (section.drawn >= section.cards.length) return;
+      section.sentinel = section.el.createDiv({ cls: "hc-batch-sentinel" });
+      section.sentinel.dataset.hcFor = section.el.dataset.hcSection ?? "";
+    });
   }
 
   /** Make a section's stated change to a note, through Obsidian, and say what changed. */
@@ -731,29 +844,41 @@ export class HomeView extends ItemView implements HoverParent {
     if (!body) return;
     const q = this.query.trim().toLowerCase();
     body.toggleClass("is-filtering", q !== "");
-    for (const section of body.findAll(".hc-section")) {
-      const id = section.dataset.hcSection ?? "";
-      const base = Number(section.dataset.hcBase ?? "0");
-      const limit = this.revealed.get(id) ?? base;
-      const cards = section.findAll(".hc-card");
-      let shown = 0;
-      for (const card of cards) {
-        const index = Number(card.dataset.hcIndex ?? "0");
-        const visible = q ? (card.dataset.search ?? "").includes(q) : index < limit;
-        card.toggleClass("is-hidden", !visible);
-        if (visible) shown++;
+    for (const el of body.findAll(".hc-section")) {
+      const id = el.dataset.hcSection ?? "";
+      const section = this.drawing.get(id);
+      if (!section) {
+        // A section with no cards keeps its "no notes" line, unless a
+        // filter is open, which hides it as noise.
+        el.toggleClass("is-hidden", q !== "");
+        continue;
       }
-      section.find(".hc-count")?.setText(String(shown));
-      const canMore = limit < cards.length;
-      const canFewer = limit > base;
-      section.find(".hc-more")?.toggleClass("is-hidden", !canMore);
-      section.find(".hc-less")?.toggleClass("is-hidden", !canFewer);
-      section.find(".hc-more-row")?.toggleClass("is-hidden", q !== "" || !(canMore || canFewer));
-      // A section the filter emptied is noise. One that was empty to begin
-      // with keeps its "no notes" line, which is the useful signal.
-      section.toggleClass("is-hidden", q !== "" && shown === 0);
+      const limit = this.revealed.get(id) ?? section.base;
+      // A filter draws every match at once. Otherwise a section draws
+      // what it shows as it nears the screen (see drawWanted).
+      const wanted = wantedCards(section.search, limit, el.hasClass("is-collapsed"), q);
+      if (q) this.drawUpTo(section, wanted);
+      else if (section.sentinel && wanted > section.drawn) {
+        // Observing afresh asks again whether the section is near.
+        this.nearing?.unobserve(section.sentinel);
+        this.nearing?.observe(section.sentinel);
+      }
+      const shown = shownCards(section.search, limit, q);
+      for (const card of el.findAll(".hc-card")) {
+        card.toggleClass("is-hidden", !shown[Number(card.dataset.hcIndex ?? "0")]);
+      }
+      const count = shown.filter(Boolean).length;
+      el.find(".hc-count")?.setText(String(count));
+      const canMore = limit < section.cards.length;
+      const canFewer = limit > section.base;
+      el.find(".hc-more")?.toggleClass("is-hidden", !canMore);
+      el.find(".hc-less")?.toggleClass("is-hidden", !canFewer);
+      el.find(".hc-more-row")?.toggleClass("is-hidden", q !== "" || !(canMore || canFewer));
+      // A section the filter emptied is noise.
+      el.toggleClass("is-hidden", q !== "" && count === 0);
     }
   }
+
 }
 
 /** What a page's dateline says about its scope; empty when it has none to say. */
@@ -769,4 +894,18 @@ function datelineScope(page: ResolvedPage): string {
     default:
       return scopeSummary(scope).replace(/^[^:]+: /, "");
   }
+}
+
+/** A drawn section's cards: all it can reveal, of which the first `drawn` are drawn. */
+interface SectionCards {
+  el: HTMLElement;
+  cards: readonly CardItem[];
+  search: readonly string[];
+  /** The section's own count, before See more. */
+  base: number;
+  drawn: number;
+  menuContext: CardMenuContext;
+  dragId: string | null;
+  /** Below the section while some of its cards are undrawn. */
+  sentinel: HTMLElement | null;
 }

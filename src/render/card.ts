@@ -260,6 +260,11 @@ export interface SectionOptions {
   count?: number;
   /** Held-back cards, rendered hidden after the visible ones. */
   more?: readonly CardItem[];
+  /**
+   * Cards are held back for See more but drawn later (see appendCards),
+   * so the section needs its See more row from the start.
+   */
+  heldBack?: boolean;
   /** Makes the heading fold the section; called with the new state. */
   fold?: { collapsed: boolean; onToggle: (collapsed: boolean) => void };
   /**
@@ -299,7 +304,7 @@ export function renderSection(
   actions: CardActions,
   options: SectionOptions = {}
 ): HTMLElement {
-  const { emptyText = "", more = [], count = cards.length, fold, paging, menuContext = {}, create, dragId, drop, style } = options;
+  const { emptyText = "", more = [], heldBack = false, count = cards.length, fold, paging, menuContext = {}, create, dragId, drop, style } = options;
   const section = parent.createDiv({ cls: "hc-section" });
   if (style) {
     section.dataset.kind = style.kind;
@@ -318,7 +323,7 @@ export function renderSection(
   [...cards, ...more].forEach((card, i) => {
     renderCard(grid, card, opts, actions, menuContext, dragId ?? null).dataset.hcIndex = String(i);
   });
-  if (more.length && paging) {
+  if ((more.length || heldBack) && paging) {
     const row = section.createDiv({ cls: "hc-more-row" });
     pagingButton(row, "hc-more", "See more", "chevron-down", paging.more);
     pagingButton(row, "hc-less", "Show fewer", "chevron-up", paging.fewer);
@@ -335,11 +340,13 @@ export function appendCards(
   cards: readonly CardItem[],
   opts: CardOptions,
   actions: CardActions,
-  first: number
+  first: number,
+  menuContext: CardMenuContext = {},
+  dragFrom: string | null = null
 ): HTMLElement[] {
   const grid = section.querySelector<HTMLElement>(":scope > .hc-grid") ?? section.createDiv({ cls: "hc-grid" });
   return cards.map((card, i) => {
-    const el = renderCard(grid, card, opts, actions, {}, null);
+    const el = renderCard(grid, card, opts, actions, menuContext, dragFrom);
     el.dataset.hcIndex = String(first + i);
     return el;
   });

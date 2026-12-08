@@ -15,7 +15,7 @@ const sections = Array.from({ length: 12 }, (_, s) => ({
 const count = (draw: number[][]) => draw.reduce((a, b) => a + b.length, 0);
 const upTo = (n: number) => Array.from({ length: n }, (_, i) => i);
 
-test("before the reader scrolls, a page draws at most 48 cards, in page order", () => {
+test("on opening, a page draws at most 48 cards, in page order", () => {
   const wants = sections.map((s) => wantedCards(s.search, s.limit, s.collapsed, ""));
   assert.deepEqual(
     wants.slice(0, 3).map((w) => w.length),

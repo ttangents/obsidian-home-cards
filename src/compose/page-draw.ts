@@ -1,10 +1,10 @@
 /**
  * Which of a page's cards are drawn (D36). A page prepares every card
  * its sections can reveal, so the filter can search them, but draws
- * only cards the reader is shown: before the reader scrolls, at most one
- * batch across the page, in page order. A filter draws only the cards
- * that match, so one match far down a section does not draw the cards
- * above it.
+ * only cards the reader is shown: on opening, at most one batch across
+ * the page, in page order; then more as the reader nears them. A filter
+ * draws only the cards that match, so one match far down a section does
+ * not draw the cards above it.
  *
  * Pure: the caller keeps the cards and draws them.
  */

@@ -1,6 +1,7 @@
 /**
  * Cards built and drawn in batches, so a view of thousands of entries
- * opens with one batch and builds the rest as the reader scrolls (D36).
+ * opens with one batch and builds the rest as the reader nears them or
+ * asks for them (D36).
  *
  * The loader walks the groups in order. Each call to `next` builds the
  * next batch of cards, then hands each group's share to `mount`, which
@@ -8,14 +9,15 @@
  * instead of building it again, so every card is built and drawn once.
  *
  * A folded group is passed over: its cards are built only once the
- * reader opens it, and then in their own order. Groups the reader opens
- * come first in the next batches, in the order opened, even if a batch
- * was building at the time; each for one batch, then page order resumes.
+ * reader opens it, and then in their own order. A group asked for, by
+ * opening it or by its Show more cards button, comes first in the next
+ * batch, in the order asked, even if a batch was building at the time;
+ * for one batch, then page order resumes.
  *
  * Pure: the caller supplies the building and the drawing.
  */
 
-/** Cards built and drawn before the reader scrolls, and in each batch after. */
+/** Cards built and drawn on opening, and in each batch after (D36). */
 export const BATCH_SIZE = 48;
 
 export class BatchLoader<E, C> {
@@ -64,12 +66,17 @@ export class BatchLoader<E, C> {
     return this.running;
   }
 
+  /** How many of a group's cards are not drawn yet. */
+  undrawn(group: number): number {
+    return this.groups[group].entries.length - this.drawn[group];
+  }
+
   /**
-   * Draw a group the reader just opened, ahead of the groups still
-   * waiting. Resolves once its first new cards are drawn, or when it has
-   * none to draw, is folded again or the loader stops; then as `more`.
+   * Draw a group's next cards ahead of the groups still waiting.
+   * Resolves once its first new cards are drawn, or when it has none to
+   * draw, is folded again or the loader stops; then as `more`.
    */
-  async open(group: number): Promise<boolean> {
+  async drawGroup(group: number): Promise<boolean> {
     if (!this.preferred.includes(group)) this.preferred.push(group);
     const before = this.drawn[group];
     const waiting = () =>
@@ -103,13 +110,16 @@ export class BatchLoader<E, C> {
       const take = entries.slice(first, first + room);
       if (!take.length) continue;
       parts.push({ group: g, first, entries: take });
-      this.taken[g] += take.length;
       room -= take.length;
     }
+    // Only one batch builds at a time (see next), so the positions above
+    // stay free until it is drawn. A batch that fails is not counted, and
+    // its cards are built again next time.
     const built = await Promise.all(parts.map((p) => Promise.all(p.entries.map((e) => this.build(e)))));
     if (this.cancelled) return false;
     parts.forEach((p, i) => {
       this.mount(p.group, p.first, built[i]);
+      this.taken[p.group] += built[i].length;
       this.drawn[p.group] += built[i].length;
     });
     return this.more;

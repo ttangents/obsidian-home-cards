@@ -17,9 +17,6 @@
 .home-cards.hc-in-bases .hc-section.is-collapsed > :not(.hc-section-head) { display: none; }
 .home-cards.hc-in-bases .hc-section.is-collapsed .hc-section-head { margin-bottom: 0; }
 
-/* Below the cards: when it comes within a screen, the next batch is built. */
-.hc-batch-sentinel { height: 1px; }
-
 /* New note: a labelled button for the whole view, at its top left, so
    it is not read as belonging to the first group. */
 .hc-bases-bar {

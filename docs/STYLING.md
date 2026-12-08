@@ -72,6 +72,7 @@ Rows keep their own fixed proportions: in the rows layout, `--hc-thumb-size` and
 | `.hc-section` | A section |
 | `.hc-section-head` | A section's heading row |
 | `.hc-grid` | The cards of a section, in either layout |
+| `.hc-show-more-row` | Below a section's drawn cards while it has more to draw, holding the Show more cards button (`.hc-show-more`) |
 | `.hc-card` | A card, or a row in the rows layout |
 | `.hc-title` | A card's title |
 | `.hc-dek` | A card's opening sentence |

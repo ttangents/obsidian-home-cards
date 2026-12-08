@@ -58,13 +58,14 @@ import type { BackgroundStore } from "./backgrounds";
 import type { TypifyIcons } from "./legacy-typify";
 import type { PageActions } from "./page-actions";
 import type { ReleaseNotices } from "./release-notices";
-import { appendCards, paneFor, renderSection, settleDek, type CardActions, type CardMenuContext, type SectionMove } from "./card";
+import { afterShowMore, appendCards, holdsFocus, liveRegion, paneFor, renderSection, settleDek, showMoreButton, type CardActions, type CardMenuContext, type SectionMove } from "./card";
 import { firstDraw, runs, shownCards, wantedCards } from "../compose/page-draw";
+import { BATCH_SIZE } from "../compose/batches";
 import type { CardItem } from "../compose/card";
 import { pickPage } from "./page-picker";
 import { templateForScope, type NoteTemplate } from "../compose/templates";
 import { registerCardKeys } from "./keyboard";
-import { dekObserver } from "./lazy-deks";
+import { dekObserver, scrollParent } from "./lazy-deks";
 import { renderBackgroundPicker, type BackgroundPicker } from "./swatches";
 import { renderUpdateNotice } from "./whats-new";
 
@@ -105,6 +106,8 @@ interface Shell {
   /** The home page's notice after an update; see whats-new.ts. */
   notice: HTMLElement;
   body: HTMLElement;
+  /** Says what Show more cards drew, for screen readers. */
+  live: HTMLElement;
 }
 
 /** The open background picker: its panel and its swatch grid. */
@@ -127,14 +130,8 @@ export class HomeView extends ItemView implements HoverParent {
   private deks: { watch: (el: HTMLElement) => void; dispose: () => void } | null = null;
   /** Each drawn section's cards, by section id; replaced with each compose. */
   private drawing = new Map<string, SectionCards>();
-  /** Draws sections cut short by the first batch as they near the screen. */
+  /** Draws the next batch of a section whose Show more cards button nears the screen. */
   private nearing: IntersectionObserver | null = null;
-  /**
-   * Whether the reader has scrolled this page. Until then it keeps to its
-   * first batch of cards (D36), and draws a nearing section asks for wait.
-   */
-  private scrolled = false;
-  private readonly pendingDraws = new Set<string>();
   private readonly actions: CardActions;
   /** Invalidates composes that finish after a newer one or a close. */
   private generation = 0;
@@ -253,19 +250,6 @@ export class HomeView extends ItemView implements HoverParent {
       this.closePicker();
       this.shell?.pickerToggle.focus();
     });
-
-    // Scroll events do not bubble; listen on the document while capturing.
-    this.registerDomEvent(
-      doc,
-      "scroll",
-      () => {
-        this.scrolled = true;
-        const ids = [...this.pendingDraws];
-        this.pendingDraws.clear();
-        for (const id of ids) this.drawWanted(id);
-      },
-      { capture: true, passive: true }
-    );
 
     // Keys work while this page has focus, through its own scope.
     this.scope = new Scope(this.app.scope);
@@ -457,7 +441,8 @@ export class HomeView extends ItemView implements HoverParent {
     const body = wrap.createDiv({ cls: "hc-body" });
     body.createDiv({ cls: "hc-loading", text: "Composing…" });
 
-    const shell = { root, search, greeting, dateline, toggles, pickerToggle, pageSettings, notice, body };
+    const live = liveRegion(wrap);
+    const shell = { root, search, greeting, dateline, toggles, pickerToggle, pageSettings, notice, body, live };
     this.paintMode(shell);
     return shell;
   }
@@ -644,18 +629,20 @@ export class HomeView extends ItemView implements HoverParent {
     this.nearing = new IntersectionObserver(
       (entries, observer) => {
         // Entries queued before a redraw can arrive after it: ignore any
-        // from an earlier observer or for a sentinel no longer current.
+        // from an earlier observer or for a button no longer current.
         if (observer !== this.nearing) return;
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          const id = (entry.target as HTMLElement).dataset.hcFor ?? "";
-          if (this.drawing.get(id)?.sentinel !== entry.target) continue;
-          if (this.scrolled) this.drawWanted(id);
-          else this.pendingDraws.add(id);
-        }
+        // One batch per notice, the first in page order: drawing it moves
+        // the buttons below, and observing afresh asks again which are near.
+        const near = entries
+          .filter((entry) => entry.isIntersecting && !holdsFocus(entry.target))
+          .map((entry) => (entry.target as HTMLElement).dataset.hcFor ?? "")
+          .filter((id) => this.drawing.get(id)?.showMore != null);
+        const order = [...this.drawing.keys()];
+        near.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+        if (near.length) this.drawNext(near[0]);
       },
-      // A screen ahead, as deks load.
-      { root: null, rootMargin: "100% 0px" }
+      // A screen ahead of the page's own scrolling pane, as deks load.
+      { root: scrollParent(shell.body), rootMargin: "100% 0px" }
     );
     if (plan.kind === "empty") next.createDiv({ cls: "hc-empty", text: plan.text });
     else this.drawSections(next, page, plan);
@@ -670,7 +657,6 @@ export class HomeView extends ItemView implements HoverParent {
     this.nearing?.disconnect();
     this.nearing = null;
     this.drawing = new Map();
-    this.pendingDraws.clear();
   }
 
   /** The cards a section shows now, by position. */
@@ -680,12 +666,18 @@ export class HomeView extends ItemView implements HoverParent {
     return wantedCards(section.search, limit, section.el.hasClass("is-collapsed"), q);
   }
 
-  /** Draw every card a section shows now. */
-  private drawWanted(id: string): void {
+  /**
+   * Draw the next batch of the cards a section shows now (D36). Asking
+   * again while its button stays near draws the next, until the screen
+   * is full. Returns the cards drawn.
+   */
+  private drawNext(id: string): HTMLElement[] {
     const section = this.drawing.get(id);
-    if (!section) return;
-    this.drawCards(section, this.wanted(id, section));
+    if (!section) return [];
+    const todo = this.wanted(id, section).filter((i) => !section.drawn[i]);
+    const drawn = this.drawCards(section, todo.slice(0, BATCH_SIZE));
     this.applyFilter();
+    return drawn;
   }
 
   /**
@@ -693,10 +685,11 @@ export class HomeView extends ItemView implements HoverParent {
    * goes in its place among the drawn cards, so the grid keeps the
    * section's order whichever cards a filter drew first.
    */
-  private drawCards(section: SectionCards, positions: readonly number[]): void {
+  private drawCards(section: SectionCards, positions: readonly number[]): HTMLElement[] {
     const todo = positions.filter((i) => !section.drawn[i]);
-    if (!todo.length) return;
+    if (!todo.length) return [];
     const settings = this.services.store.settings;
+    const drawn: HTMLElement[] = [];
     for (const [first, length] of runs(todo)) {
       const els = appendCards(
         section.el,
@@ -713,12 +706,14 @@ export class HomeView extends ItemView implements HoverParent {
         if (next) next.before(el);
         section.drawn[first + k] = el;
         this.deks?.watch(el);
+        drawn.push(el);
       });
     }
     if (section.drawn.every((el) => el !== null)) {
-      section.sentinel?.remove();
-      section.sentinel = null;
+      section.showMore?.remove();
+      section.showMore = null;
     }
+    return drawn;
   }
 
   /** Replace the body with one line, such as why the page cannot show. */
@@ -769,14 +764,14 @@ export class HomeView extends ItemView implements HoverParent {
           onToggle: (now) => {
             this.rememberCollapsed(foldKey(config.id, page), now);
             // Opening a section is the reader asking for its cards.
-            if (!now) this.drawWanted(config.id);
+            if (!now) this.drawNext(config.id);
           },
         },
         paging: {
           more: () => {
             const shown = this.revealed.get(config.id) ?? cards.length;
             this.revealed.set(config.id, shown + config.count);
-            this.drawWanted(config.id);
+            this.drawNext(config.id);
           },
           fewer: () => {
             this.revealed.delete(config.id);
@@ -797,18 +792,24 @@ export class HomeView extends ItemView implements HoverParent {
         drawn: all.map(() => null),
         menuContext,
         dragId: dragId ?? null,
-        sentinel: null,
+        showMore: null,
       };
       this.drawing.set(config.id, section);
       sections.push(section);
     }
 
-    // applyFilter draws the first batch; a section cut short draws the
-    // rest as its sentinel nears the screen.
+    // applyFilter draws the first batch. Where a section's drawing
+    // stops, Show more cards draws the rest: on its own as the reader
+    // nears it, or at once when pressed.
     sections.forEach((section) => {
       if (!section.cards.length) return;
-      section.sentinel = section.el.createDiv({ cls: "hc-batch-sentinel" });
-      section.sentinel.dataset.hcFor = section.el.dataset.hcSection ?? "";
+      const id = section.el.dataset.hcSection ?? "";
+      section.showMore = showMoreButton(
+        section.el,
+        () => afterShowMore(this.drawNext(id), this.shell?.live ?? null),
+        () => this.applyFilter()
+      );
+      section.showMore.dataset.hcFor = id;
     });
   }
 
@@ -875,13 +876,15 @@ export class HomeView extends ItemView implements HoverParent {
         continue;
       }
       const limit = this.revealed.get(id) ?? section.base;
-      // Beyond the first batch, a section draws what it shows as it
-      // nears the screen (see drawWanted).
+      // Beyond the first batch, a section draws in batches as its Show
+      // more cards button nears the screen (see drawNext).
       const wanted = this.wanted(id, section);
-      if (section.sentinel && wanted.some((i) => !section.drawn[i])) {
-        // Observing afresh asks again whether the section is near.
-        this.nearing?.unobserve(section.sentinel);
-        this.nearing?.observe(section.sentinel);
+      const more = wanted.some((i) => !section.drawn[i]);
+      if (section.showMore) {
+        section.showMore.toggleClass("is-hidden", !more);
+        // Observing afresh asks again whether the button is near.
+        this.nearing?.unobserve(section.showMore);
+        if (more) this.nearing?.observe(section.showMore);
       }
       const shown = shownCards(section.search, limit, q);
       for (const card of el.findAll(".hc-card")) {
@@ -927,6 +930,6 @@ interface SectionCards {
   drawn: (HTMLElement | null)[];
   menuContext: CardMenuContext;
   dragId: string | null;
-  /** Below the section while some of its cards are undrawn. */
-  sentinel: HTMLElement | null;
+  /** Show more cards, after the drawn cards while some are undrawn. */
+  showMore: HTMLElement | null;
 }

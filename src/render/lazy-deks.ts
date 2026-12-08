@@ -20,6 +20,19 @@ export function observeDeks(
 }
 
 /**
+ * The element that scrolls `el`: its nearest ancestor that scrolls its
+ * overflow, or null for the window. Observing against it, rather than the
+ * viewport, lets a margin reach below the pane's visible edge.
+ */
+export function scrollParent(el: HTMLElement): HTMLElement | null {
+  for (let at = el.parentElement; at; at = at.parentElement) {
+    const { overflowY } = getComputedStyle(at);
+    if (overflowY === "auto" || overflowY === "scroll") return at;
+  }
+  return null;
+}
+
+/**
  * The same, for cards drawn after the observer starts: `watch` each
  * element as it is drawn.
  */

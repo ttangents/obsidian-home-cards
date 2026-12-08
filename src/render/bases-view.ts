@@ -4,8 +4,9 @@
  * The query (filters, formulas, sort, groupBy, limit) stays in Bases;
  * this view draws the result as cards, one section per group. A query can
  * return any number of entries, so cards are built and drawn in batches
- * as the reader scrolls (D36), and deks load lazily as cards approach the
- * viewport, through the plugin's shared dek cache.
+ * (D36): one on opening, then more as the reader nears a group's Show
+ * more cards button or presses it. Deks load lazily as cards approach
+ * the viewport, through the plugin's shared dek cache.
  *
  * The view's own options (layout and picture) are offered in the view's
  * options menu and only read here: opening a base never writes it. Folded
@@ -35,8 +36,8 @@ import { applyAppearance } from "./appearance";
 import { cardActions, type MarkActions } from "./actions";
 import type { BackgroundStore } from "./backgrounds";
 import type { TypifyIcons } from "./legacy-typify";
-import { appendCards, renderSection, settleDek, type CardActions } from "./card";
-import { dekObserver } from "./lazy-deks";
+import { afterShowMore, appendCards, holdsFocus, liveRegion, renderSection, settleDek, showMoreButton, type CardActions } from "./card";
+import { dekObserver, scrollParent } from "./lazy-deks";
 
 export const BASES_VIEW_ID = "home-cards";
 
@@ -60,13 +61,6 @@ class HomeCardsBasesView extends BasesView {
   private readonly root: HTMLElement;
   /** Invalidates async renders that land after newer data or an unload. */
   private generation = 0;
-  /**
-   * Whether the reader has scrolled since the view opened. Until then the
-   * view keeps to its first batch (D36), and a batch the sentinel asks
-   * for waits in `pendingLoad`.
-   */
-  private scrolled = false;
-  private pendingLoad: (() => void) | null = null;
   /** Stops this render's batches and observers; replaced on every render. */
   private stopRender: (() => void) | null = null;
   /** Holds the hover preview Obsidian opens for a card. */
@@ -82,19 +76,6 @@ class HomeCardsBasesView extends BasesView {
     super(controller);
     this.root = containerEl.createDiv({ cls: "hc-in-bases" });
     this.actions = cardActions(app, this, this.hover, BASES_VIEW_ID, services.marks);
-    // Scroll events do not bubble; Bases scrolls an ancestor, so listen
-    // on the document while capturing.
-    this.registerDomEvent(
-      containerEl.doc,
-      "scroll",
-      () => {
-        this.scrolled = true;
-        const load = this.pendingLoad;
-        this.pendingLoad = null;
-        load?.();
-      },
-      { capture: true, passive: true }
-    );
     // Settings edits redraw the view; the Component releases the handler.
     // Bases fills `data` only once the query first runs, which for a base
     // in a background tab can come after a settings edit.
@@ -180,7 +161,8 @@ class HomeCardsBasesView extends BasesView {
           onToggle: (collapsed) => {
             if (place) this.rememberFold(key, collapsed);
             // Opening a group is the reader asking for its cards.
-            if (!collapsed) void this.openGroup(g, sections[g], loader, token, sentinel, more);
+            if (!collapsed) void showMore(g, false);
+            else update();
           },
         },
       });
@@ -192,29 +174,81 @@ class HomeCardsBasesView extends BasesView {
         if (token === this.generation) settleDek(el, dek);
       });
     });
+    // The cards each group drew last, for focus after Show more cards.
+    const latest: HTMLElement[][] = groups.map(() => []);
     const loader = new BatchLoader(
       groups,
       async (entry: BasesEntry) => this.withFields(await buildCard(ctx, entry.file), entry, order),
       (group, first, cards) => {
-        for (const el of appendCards(sections[group], cards, settings, this.actions, first)) deks.watch(el);
+        const els = appendCards(sections[group], cards, settings, this.actions, first);
+        for (const el of els) deks.watch(el);
+        latest[group].push(...els);
       },
       (group) => sections[group].hasClass("is-collapsed")
     );
-    const sentinel = frame.createDiv({ cls: "hc-batch-sentinel" });
-    const more = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((e) => e.isIntersecting)) return;
-        const load = () => void this.loadMore(loader, token, sentinel, more);
-        if (this.scrolled) load();
-        else this.pendingLoad = load;
-      },
-      // Build one screen ahead, as deks load.
-      { root: null, rootMargin: "100% 0px" }
+    let live: HTMLElement | null = null;
+
+    // Show more cards, where each group's drawing stops: drawn on its own
+    // as the reader nears it, or at once when pressed.
+    const buttons = sections.map((section, g) =>
+      groups[g].entries.length ? showMoreButton(section, () => void showMore(g, true), () => update()) : null
     );
+    // Loading on its own: one batch at a time, and none after a failure,
+    // which the button can still retry.
+    let loading = false;
+    let failed = false;
+    const near = new IntersectionObserver(
+      (entries, observer) => {
+        if (observer !== near || token !== this.generation || loading || failed) return;
+        // The first near button in page order: drawing its batch moves the
+        // others, and observing afresh asks again which are near.
+        const g = Math.min(
+          ...entries
+            .filter((entry) => entry.isIntersecting && !holdsFocus(entry.target))
+            .map((entry) => buttons.indexOf(entry.target as HTMLElement))
+            .filter((g) => g >= 0)
+        );
+        if (Number.isFinite(g)) void showMore(g, false);
+      },
+      // A screen ahead of Bases' scrolling pane, as deks load.
+      { root: scrollParent(this.root), rootMargin: "100% 0px" }
+    );
+    /** Show each group's button while it has cards to draw; ask afresh which are near. */
+    const update = () => {
+      buttons.forEach((button, g) => {
+        if (!button) return;
+        near.unobserve(button);
+        if (!loader.undrawn(g)) {
+          button.remove();
+          buttons[g] = null;
+          return;
+        }
+        if (!sections[g].hasClass("is-collapsed")) near.observe(button);
+      });
+    };
+    /** Draw a group's next batch; pressed, focus its first new card and say so. */
+    const showMore = async (g: number, pressed: boolean) => {
+      const section = sections[g];
+      section.setAttr("aria-busy", "true");
+      if (!pressed) loading = true;
+      latest[g] = [];
+      try {
+        await loader.drawGroup(g);
+        if (token !== this.generation) return;
+        failed = false;
+        if (pressed) afterShowMore(latest[g], live);
+      } catch (err) {
+        failed = true;
+        console.error("Home Cards: could not build more cards", err);
+      } finally {
+        if (!pressed) loading = false;
+        section.removeAttribute("aria-busy");
+      }
+      if (token === this.generation) update();
+    };
     this.stopRender = () => {
-      this.pendingLoad = null;
       loader.cancel();
-      more.disconnect();
+      near.disconnect();
       deks.dispose();
     };
 
@@ -227,56 +261,8 @@ class HomeCardsBasesView extends BasesView {
     root.dataset.view = options.layout;
     this.renderBar(root);
     root.append(...Array.from(frame.childNodes));
-    if (loader.more) more.observe(sentinel);
-    // A view drawn whole in its first batch needs no sentinel; one with
-    // folded groups keeps it for when they open.
-    else if (loader.done) sentinel.remove();
-  }
-
-  /**
-   * The next batch, when the sentinel below the cards comes within a
-   * screen. Observing afresh after each batch asks again whether the
-   * sentinel, now lower, is still that close.
-   */
-  private async loadMore(loader: BatchLoader<BasesEntry, CardItem>, token: number, sentinel: HTMLElement, more: IntersectionObserver): Promise<void> {
-    try {
-      more.unobserve(sentinel);
-      const remaining = await loader.next();
-      if (token !== this.generation) return;
-      if (remaining) more.observe(sentinel);
-      // Cards left only in folded groups wait for the reader to open one.
-      else if (loader.done) sentinel.remove();
-    } catch (err) {
-      console.error("Home Cards: could not build more cards", err);
-    }
-  }
-
-
-  /**
-   * Draw a group the reader just opened, before the rest. The section
-   * says it is busy meanwhile; focus stays on its fold button, as
-   * drawing cards does not move it.
-   */
-  private async openGroup(
-    group: number,
-    section: HTMLElement,
-    loader: BatchLoader<BasesEntry, CardItem>,
-    token: number,
-    sentinel: HTMLElement,
-    more: IntersectionObserver
-  ): Promise<void> {
-    section.setAttr("aria-busy", "true");
-    try {
-      more.unobserve(sentinel);
-      const remaining = await loader.open(group);
-      if (token !== this.generation) return;
-      if (remaining) more.observe(sentinel);
-      else if (loader.done) sentinel.remove();
-    } catch (err) {
-      console.error("Home Cards: could not build more cards", err);
-    } finally {
-      section.removeAttribute("aria-busy");
-    }
+    live = liveRegion(root);
+    update();
   }
 
   /**

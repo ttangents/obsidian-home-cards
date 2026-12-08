@@ -155,7 +155,7 @@ test("a group opened while a batch is building is drawn first, then page order r
   const building = loader.next();
   // The reader opens the second group while the first batch is building.
   folded.delete(1);
-  const opening = loader.open(1);
+  const opening = loader.drawGroup(1);
   release();
   await building;
   assert.deepEqual(mounted, [[0, 0, 48]], "the batch already building is drawn as it was");
@@ -173,8 +173,16 @@ test("two groups opened during one batch are each drawn before their opening res
   folded.delete(2);
   let bDone = false;
   let cDone = false;
-  const b = loader.open(1).then(() => (bDone = true));
-  const c = loader.open(2).then(() => (cDone = true));
+  const drawnFor = (g: number) => mounted.some(([group]) => group === g);
+  // Each opening resolves only once its own group's cards are drawn.
+  const b = loader.drawGroup(1).then(() => {
+    assert.ok(drawnFor(1), "B's cards are drawn when B's opening resolves");
+    bDone = true;
+  });
+  const c = loader.drawGroup(2).then(() => {
+    assert.ok(drawnFor(2), "C's cards are drawn when C's opening resolves");
+    cDone = true;
+  });
   release();
   await building;
   await c;
@@ -201,9 +209,48 @@ test("opening a group whose cards fail to build does not wait for ever", async (
   );
   await loader.next();
   folded.delete(1);
-  await assert.rejects(loader.open(1), /broken/);
-  // Asked again, it settles rather than loops.
-  assert.equal(await loader.open(1), false);
+  await assert.rejects(loader.drawGroup(1), /broken/);
+  // Asked again, it tries again and settles rather than loops.
+  await assert.rejects(loader.drawGroup(1), /broken/);
+  assert.equal(loader.undrawn(1), 1, "the card is still to draw");
+});
+
+test("a batch that fails to build loses no cards: the next one builds them again", async () => {
+  let fail = true;
+  const mounted: string[] = [];
+  const loader = new BatchLoader(
+    [{ entries: Array.from({ length: 100 }, (_, i) => `c${i}`) }],
+    async (e: string) => {
+      if (fail && e === "c60") throw new Error("broken");
+      return e;
+    },
+    (_g, _first, cards) => mounted.push(...cards)
+  );
+  await loader.next();
+  await assert.rejects(loader.next(), /broken/);
+  assert.equal(mounted.length, 48, "the failed batch draws nothing");
+  assert.equal(loader.undrawn(0), 52);
+  fail = false;
+  while (await loader.next());
+  assert.deepEqual(mounted, Array.from({ length: 100 }, (_, i) => `c${i}`), "every card once, in order");
+});
+
+test("a group's cards count as drawn only once drawn, not while building", async () => {
+  const { loader, release } = held([60]);
+  const building = loader.next();
+  assert.equal(loader.undrawn(0), 60, "building, not yet drawn");
+  release();
+  await building;
+  assert.equal(loader.undrawn(0), 12);
+});
+
+test("each group says how many of its cards are still to draw", async () => {
+  const { loader } = harness();
+  assert.deepEqual(sizes.map((_, g) => loader.undrawn(g)), sizes);
+  await loader.next();
+  assert.deepEqual(sizes.map((_, g) => loader.undrawn(g)), [0, 0, 1200 - 41, 1, 500, 292]);
+  while (await loader.next());
+  assert.deepEqual(sizes.map((_, g) => loader.undrawn(g)), sizes.map(() => 0));
 });
 
 test("a base with no entries is done at once", async () => {

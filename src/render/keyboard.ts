@@ -5,6 +5,9 @@
  *   / focuses the filter box
  *   j or ↓, k or ↑  next or previous card (↓ and ↑ follow the grid's columns)
  *   ← →             previous or next card
+ *
+ * Moving passes over a "Show more cards" button where a section's
+ * drawing stops (D36), in page order: Enter or Space presses it.
  *   Enter           open the card (with Cmd or Ctrl: a new tab; see paneFor)
  *   Space           preview the card, through Page Preview
  *   p               pin or unpin the card
@@ -22,9 +25,12 @@ export interface CardKeyActions {
 
 type Direction = "next" | "prev" | "down" | "up";
 
-/** Cards a reader can see now: not filtered out, not inside a folded section. */
+/** What the keys move between: cards and Show more cards buttons. */
+const STOPS = ".hc-card, .hc-show-more";
+
+/** Stops a reader can see now: not filtered out, not inside a folded section. */
 function visibleCards(root: HTMLElement): HTMLElement[] {
-  return root.findAll(".hc-card").filter((el) => !el.hasClass("is-hidden") && el.offsetParent !== null);
+  return root.findAll(STOPS).filter((el) => !el.hasClass("is-hidden") && el.offsetParent !== null);
 }
 
 /** The card to move to: in page order, or the nearest in the row below or above. */
@@ -57,10 +63,14 @@ export function registerCardKeys(scope: Scope, root: () => HTMLElement | null, a
     const el = root()?.ownerDocument.activeElement;
     return el instanceof HTMLElement && el.hasClass("hc-card") ? el : null;
   };
+  const at = (): HTMLElement | null => {
+    const el = root()?.ownerDocument.activeElement;
+    return el instanceof HTMLElement && el.matches(STOPS) ? el : null;
+  };
   const move = (dir: Direction) => (evt: KeyboardEvent) => {
     const body = root();
     if (typing(evt) || !body) return true;
-    const target = nextCard(visibleCards(body), focused(), dir);
+    const target = nextCard(visibleCards(body), at(), dir);
     target?.focus();
     target?.scrollIntoView({ block: "nearest" });
     return false;

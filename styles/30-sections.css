@@ -94,7 +94,8 @@
 .hc-more { grid-column: 2; }
 .hc-less { grid-column: 3; justify-self: start; }
 .hc-more.is-hidden + .hc-less { grid-column: 2; }
-.hc-more-row > button {
+.hc-more-row > button,
+.hc-show-more {
   display: inline-flex;
   align-items: center;
   gap: var(--size-2-2);
@@ -112,13 +113,35 @@
     background-color var(--anim-duration-fast) var(--anim-motion-smooth);
 }
 .hc-more-icon { display: flex; }
-.hc-more-row > button .svg-icon {
+.hc-more-row > button .svg-icon,
+.hc-show-more .svg-icon {
   width: var(--icon-s);
   height: var(--icon-s);
 }
-.hc-more-row > button:hover {
+.hc-more-row > button:hover,
+.hc-show-more:hover {
   color: var(--text-normal);
   background:
     linear-gradient(var(--background-modifier-hover), var(--background-modifier-hover)),
     linear-gradient(var(--_hc-underlay), var(--_hc-underlay));
+}
+
+/* Show more cards: where a section's drawing stops while it has cards
+   still to draw (D36). Drawn on their own as the reader nears it; the
+   button is for keyboard, screen reader and touch. Styled as See more. */
+.hc-show-more-row {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--size-4-3);
+}
+.hc-show-more-row.is-hidden { display: none; }
+
+/* Read out by screen readers only: what Show more cards just drew. */
+.hc-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

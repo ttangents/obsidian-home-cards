@@ -352,6 +352,45 @@ export function appendCards(
   });
 }
 
+/**
+ * "Show more cards", where drawing stops while a section has cards still
+ * to draw (D36). They are drawn on their own as the reader nears the
+ * button; the button draws them at once, for keyboard, screen reader and
+ * touch. Placed right after the section's cards.
+ */
+export function showMoreButton(section: HTMLElement, run: () => void, rearm: () => void): HTMLElement {
+  const row = createDiv({ cls: "hc-show-more-row" });
+  const btn = row.createEl("button", { cls: "hc-show-more" });
+  setIcon(btn.createSpan({ cls: "hc-more-icon" }), "chevrons-down");
+  btn.createSpan({ text: "Show more cards" });
+  btn.addEventListener("click", run);
+  // While the button has focus, loading waits for it (see holdsFocus), so
+  // it is not drawn away from under the reader; on leaving, loading resumes.
+  btn.addEventListener("blur", rearm);
+  const grid = section.querySelector(":scope > .hc-grid");
+  if (grid) grid.after(row);
+  else section.append(row);
+  return row;
+}
+
+/** Whether a Show more cards row holds keyboard focus, when loading waits for the reader. */
+export function holdsFocus(row: Element): boolean {
+  return row.contains(row.ownerDocument.activeElement);
+}
+
+/** A region a screen reader reads out politely, for what the view just did. */
+export function liveRegion(parent: HTMLElement): HTMLElement {
+  return parent.createDiv({ cls: "hc-live", attr: { "aria-live": "polite", role: "status" } });
+}
+
+/** After "Show more cards": focus the first new card and say how many came. */
+export function afterShowMore(drawn: readonly HTMLElement[], live: HTMLElement | null): void {
+  if (!drawn.length) return;
+  drawn[0].focus();
+  drawn[0].scrollIntoView({ block: "nearest" });
+  live?.setText(drawn.length === 1 ? "1 more card shown." : `${drawn.length} more cards shown.`);
+}
+
 function pagingButton(row: HTMLElement, cls: string, text: string, icon: string, run: () => void): void {
   const btn = row.createEl("button", { cls });
   setIcon(btn.createSpan({ cls: "hc-more-icon" }), icon);

@@ -385,6 +385,36 @@ test("a share that fails to draw is drawn again later, and the shares before it 
   assert.deepEqual(mounted, ["a0", "a1", "b0", "b1"], "each card once");
 });
 
+test("a group asked for draws even when another group's share of its batch fails", async () => {
+  let fail = true;
+  const mounted: number[] = [];
+  const entries = (g: string, n: number) => Array.from({ length: n }, (_, i) => `${g}${i}`);
+  const folded = new Set([0]);
+  const loader = new BatchLoader(
+    [{ entries: entries("a", 30) }, { entries: entries("b", 10) }, { entries: entries("c", 5) }],
+    async (e: string) => {
+      if (fail && e === "b3") throw new Error("broken");
+      return e;
+    },
+    (g, _first, cards) => mounted.push(...cards.map(() => g)),
+    (g) => folded.has(g)
+  );
+  // The first group is opened: its 30 cards lead a batch that also takes
+  // the second group's, one of which cannot be built, and the third's.
+  folded.delete(0);
+  await assert.rejects(loader.drawGroup(0), /broken/);
+  assert.equal(loader.undrawn(0), 0, "the group asked for is drawn");
+  assert.equal(loader.undrawn(1), 10, "the failed share is left to build again");
+  assert.equal(loader.undrawn(2), 0, "a share after the failed one is drawn too");
+  fail = false;
+  while (await loader.next());
+  assert.deepEqual(
+    mounted,
+    [...Array<number>(30).fill(0), ...Array<number>(5).fill(2), ...Array<number>(10).fill(1)],
+    "each card once"
+  );
+});
+
 test("a base with no entries is done at once", async () => {
   const built: string[] = [];
   const loader = new BatchLoader([{ entries: [] }], async (e: string) => (built.push(e), e), () => assert.fail("drew"));

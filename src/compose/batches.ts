@@ -139,18 +139,31 @@ export class BatchLoader<E, C> {
     // say so, so a caller asking again and again stops.
     if (!parts.length) return false;
     const asked = new Set(this.asked);
-    const built = await Promise.all(parts.map((p) => Promise.all(p.entries.map((e) => this.build(e)))));
+    // Each group's share stands alone: one that fails to build or draw
+    // leaves the others drawn, and is built again next time.
+    const built = await Promise.allSettled(parts.map((p) => Promise.all(p.entries.map((e) => this.build(e)))));
     if (this.cancelled) return false;
-    // Each group's share counts once drawn, so a share that fails to draw
-    // is built again next time and the shares before it are not.
+    let failure: { reason: unknown } | null = null;
     parts.forEach((p, i) => {
+      const result = built[i];
+      if (result.status === "rejected") {
+        failure ??= { reason: result.reason };
+        return;
+      }
       // Held while building, by a reader who did not ask for it: left
       // undrawn, to be built again when its turn comes.
       if (this.held(p.group) && !asked.has(p.group)) return;
-      this.mount(p.group, p.first, built[i]);
-      this.taken[p.group] += built[i].length;
-      this.drawn[p.group] += built[i].length;
+      try {
+        this.mount(p.group, p.first, result.value);
+      } catch (err) {
+        failure ??= { reason: err };
+        return;
+      }
+      this.taken[p.group] += result.value.length;
+      this.drawn[p.group] += result.value.length;
     });
+    // The rest are in; now say what failed.
+    if (failure) throw (failure as { reason: unknown }).reason;
     return this.more;
   }
 }

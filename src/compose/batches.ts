@@ -125,6 +125,9 @@ export class BatchLoader<E, C> {
     // Only one batch builds at a time (see next), so the positions above
     // stay free until it is drawn. A batch that fails is not counted, and
     // its cards are built again next time.
+    // Nothing to take, as when the only cards left are in a held group:
+    // say so, so a caller asking again and again stops.
+    if (!parts.length) return false;
     const asked = new Set(this.preferred);
     const built = await Promise.all(parts.map((p) => Promise.all(p.entries.map((e) => this.build(e)))));
     if (this.cancelled) return false;

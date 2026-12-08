@@ -266,8 +266,8 @@ test("a group the reader holds is not spilled into, but draws when asked for by 
   );
   await loader.next();
   assert.deepEqual(mounted, [[0, 2]], "the batch for the first group stops short of the held one");
-  assert.equal(await loader.next(), true, "the held group still has cards");
-  assert.deepEqual(mounted, [[0, 2]], "and is not drawn on its own");
+  assert.equal(await loader.next(), false, "with only a held group left, nothing more comes on its own");
+  assert.deepEqual(mounted, [[0, 2]], "and it is not drawn on its own");
   await loader.drawGroup(1);
   assert.deepEqual(mounted[1], [1, 48], "asked for by name, it draws");
 });

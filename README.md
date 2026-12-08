@@ -31,7 +31,7 @@ Home Cards works on desktop and mobile with Obsidian 1.13.1 or later.
 
 ## Make it look your way
 
-Switch between a grid of cards and a compact list of rows. Choose flat, elevated or frosted cards. Lay one of thirteen patterns behind your page, or add a picture of your own. A greeting changes with the time of day, and on holidays too if you like.
+Give each section a Summary, Cover, Poster or Row design. Switch between Overview and a compact List from the page header. Choose flat, elevated or frosted cards. Lay one of thirteen patterns behind your page, or add a picture of your own. A greeting changes with the time of day, and on holidays too if you like.
 
 Theme authors and snippet fans get a set of documented style tokens. [Styling Home Cards](docs/STYLING.md) has the list, with recipes.
 
@@ -47,7 +47,7 @@ Theme authors and snippet fans get a set of documented style tokens. [Styling Ho
 
 - [Relate](https://community.obsidian.md/plugins/relate), my plugin for two-way links between notes, adds sections for Relate searches, a section for each relationship on a note's page, and notes close in meaning to the ones you are working on.
 - [Pagewise](https://community.obsidian.md/plugins/pagewise), my plugin that shows notes as pages, gains an "Open Home Cards page" button on its toolbar, and it can paint Home Cards' backgrounds around its pages.
-- With [Typify](https://community.obsidian.md/plugins/typify), set Cards → Glyph to "Icon from Typify" and each card shows the icon for its note's type.
+- Choose **Icon from Typify** under **Cards → Default card design → Picture stand-in** to show the note type’s icon when a picture is missing. [Typify](https://community.obsidian.md/plugins/typify)
 
 You don't need any of these. Each one adds a little extra, and Home Cards works fully without them.
 
@@ -60,6 +60,8 @@ On each device, Home Cards keeps a short memory in Obsidian's local storage, out
 - the last 100 notes you opened;
 - when you opened notes in the last 30 days (up to 500 visits), and how often you opened each of up to 2,000 notes. Home Cards uses this for Continue working, Related to recent work and Old friends, and it follows renames and forgets deleted notes;
 - which sections, and which groups in a base, you folded;
+- the proportions of recently displayed pictures, so their frames can be sized before loading;
+- a private copy of the latest Home Cards settings used on the device, for recovery after sync delivers an older version;
 - the newest release notes you have seen.
 
 Pins, snoozes and passed-over notes live in Home Cards' settings file, so your notes stay untouched. Home Cards changes a note only when you ask it to, with + on a section, a drop, "Move to" or "Set a property…", and it makes the change through Obsidian. When you add a background image, Home Cards resizes it, strips its metadata (such as camera and location), and keeps the copy in a `backgrounds` folder inside its own plugin folder. Your original file stays where it was.

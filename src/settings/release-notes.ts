@@ -68,6 +68,24 @@ export const RECENT_RELEASES = 5;
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: "1.40.0",
+    date: "2026-12-09",
+    headline: "Give each section or Bases view its own card design.",
+    announce: true,
+    new: [
+      "Choose Summary, Cover, Poster or Row in a section’s editor or the options for a Home cards view in Bases. The section editor shows a live preview, and Details lets you choose the picture, properties and summary.",
+      "Set the starting design and summary length for new sections under Settings → Home Cards → Cards → Default card design.",
+    ],
+    improved: [
+      "Cards can find pictures in vault properties, linked notes and note embeds. In a base, properties chosen for a row line up on desktop and sit below the title on a phone.",
+      "Pictures start loading as you approach their cards. Home Cards remembers picture proportions on each device so it can size frames before the picture loads.",
+    ],
+    changed: [
+      "The page header now offers Overview for each section’s design and List for compact rows. The update keeps your saved sections and maps an earlier Rows preference to List.",
+      "Update Home Cards on every device that syncs your settings. A device on 1.39.0 will leave settings saved by this release alone and tell you to update. If an older settings file arrives on an updated device that has already used the new format, Review settings lets you compare both copies and choose which to keep.",
+    ],
+  },
+  {
     version: "1.39.0",
     date: "2026-12-08",
     headline: "A base shown as cards follows its Properties menu and stays quick with thousands of notes.",

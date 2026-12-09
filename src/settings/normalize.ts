@@ -55,6 +55,7 @@ import {
   type PageView,
   type SectionCardDesign,
   type SectionConfig,
+  type SectionKind,
   type SectionConfigV4,
   type ViewMode,
 } from "./schema";
@@ -187,6 +188,19 @@ export function newCardSection(settings: HomeCardsSettings): SectionConfig {
     ...cardDefaultsOf(settings),
   };
   return { ...section, image: cardImageOf(card), card };
+}
+
+/** Change a source, applying its starting layout only during a new section's setup. */
+export function selectSectionSource(section: SectionConfig, kind: SectionKind, defaults?: CardDefaults): void {
+  section.kind = kind;
+  if (!defaults || !section.card) return;
+  const continuing = kind === "continue";
+  section.card = {
+    ...section.card,
+    design: continuing ? "summary" : defaults.design,
+    layout: continuing ? "shelf" : "grid",
+  };
+  section.image = cardImageOf(section.card);
 }
 
 /** A generated section still uses its declared picture slot and fields. */

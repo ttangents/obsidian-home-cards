@@ -259,7 +259,7 @@ export class HomeCardsSettingTab extends PluginSettingTab {
           const cfg = newCardSection(this.store.settings);
           this.store.settings.sections.push(cfg);
           void this.restructure();
-          this.editSection(cfg.id);
+          this.editSection(cfg.id, true);
         },
       },
       onReorder: (from, to) => {
@@ -601,10 +601,10 @@ export class HomeCardsSettingTab extends PluginSettingTab {
   }
 
   /** Open the editor for one section; its row redraws when it closes. */
-  private editSection(id: string): void {
+  private editSection(id: string, newSection = false): void {
     const cfg = this.store.settings.sections.find((c) => c.id === id);
     if (!cfg) return;
-    new SectionModal(this.services.editor, cfg, () => void this.restructure()).open();
+    new SectionModal(this.services.editor, cfg, () => void this.restructure(), newSection).open();
   }
 }
 

@@ -188,7 +188,7 @@ export const GRID_LAYOUTS = [
   { id: "staggered-columns", label: "Staggered columns" },
 ] as const satisfies readonly Choice[];
 
-/** Stored layouts also include Shelf, which later builds can draw. */
+/** Layouts stored on a Home Cards section. Bases uses GRID_LAYOUTS. */
 export const SECTION_LAYOUTS = [
   ...GRID_LAYOUTS,
   { id: "shelf", label: "Shelf" },
@@ -231,6 +231,20 @@ export function offersStaggeredColumns(design: SectionCardDesign["design"]): boo
 /** A remembered layout may belong to another design, or to a later build. */
 export function usesStaggeredColumns(card: Pick<SectionCardDesign, "design" | "layout">): boolean {
   return card.layout === "staggered-columns" && offersStaggeredColumns(card.design);
+}
+
+/** Layout choices for a section's card design. Row always uses a list. */
+export function sectionLayouts(design: SectionCardDesign["design"]): readonly (typeof SECTION_LAYOUTS)[number][] {
+  if (design === "row") return [];
+  return SECTION_LAYOUTS.filter(({ id }) =>
+    id === "grid" || (id === "staggered-columns" && offersStaggeredColumns(design)) ||
+    (id === "shelf" && (design === "summary" || design === "cover"))
+  );
+}
+
+/** Use a compatible layout while retaining the saved choice in settings. */
+export function effectiveSectionLayout(card: Pick<SectionCardDesign, "design" | "layout">): SectionCardDesign["layout"] {
+  return isChoice(sectionLayouts(card.design), card.layout) ? card.layout : "grid";
 }
 
 /** The starting design and summary length for new sections. */

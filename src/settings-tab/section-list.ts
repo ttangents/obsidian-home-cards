@@ -27,8 +27,8 @@ export function renderSectionList(
     changed();
     redraw();
   };
-  const edit = (cfg: SectionConfig): void => {
-    new SectionModal(context, cfg, redraw).open();
+  const edit = (cfg: SectionConfig, newSection = false): void => {
+    new SectionModal(context, cfg, redraw, newSection).open();
   };
 
   new Setting(el).setName("Sections").setHeading();
@@ -77,7 +77,7 @@ export function renderSectionList(
       sections.push(cfg);
       changed();
       redraw();
-      edit(cfg);
+      edit(cfg, true);
     })
   );
 }

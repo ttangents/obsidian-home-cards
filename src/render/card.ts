@@ -8,7 +8,7 @@ import { Keymap, setIcon, setTooltip, type PaneType, type TFile } from "obsidian
 import type { CardField } from "../compose/base-fields";
 import type { CardItem } from "../compose/card";
 import { SMALL_PICTURE_WIDTH, type CardPicture } from "../compose/images";
-import type { HomeCardsSettings, SectionKind } from "../settings/schema";
+import type { HomeCardsSettings, SectionCardDesign, SectionKind } from "../settings/schema";
 
 import type { PictureShapes } from "../compose/picture-shapes";
 import type { PictureLoader } from "./picture-loader";
@@ -332,7 +332,7 @@ function renderCard(
 }
 
 export interface SectionOptions {
-  staggered?: boolean;
+  layout?: SectionCardDesign["layout"];
   /** Shown in place of the grid when the section has no cards. */
   emptyText?: string;
   /**
@@ -386,7 +386,8 @@ export function renderSection(
   actions: CardActions,
   options: SectionOptions = {}
 ): HTMLElement {
-  const { emptyText = "", more = [], heldBack = false, count = cards.length, fold, paging, menuContext = {}, create, dragId, drop, style, staggered = false } = options;
+  const { emptyText = "", more = [], heldBack = false, count = cards.length, fold, paging, menuContext = {}, create, dragId, drop, style, layout = "grid" } = options;
+  const staggered = layout === "staggered-columns";
   const section = parent.createDiv({ cls: "hc-section" });
   if (style) {
     section.dataset.kind = style.kind;
@@ -401,7 +402,9 @@ export function renderSection(
     section.createDiv({ cls: "hc-empty", text: emptyText });
     return section;
   }
-  const grid = section.createDiv({ cls: staggered ? "hc-grid hc-staggered" : "hc-grid" });
+  const grid = section.createDiv({ cls: "hc-grid" });
+  if (staggered) grid.addClass("hc-staggered");
+  if (layout === "shelf") grid.addClass("hc-shelf");
   const cardOptions = { ...opts, staggered };
   [...cards, ...more].forEach((card, i) => {
     renderCard(grid, card, cardOptions, actions, menuContext, dragId ?? null).dataset.hcIndex = String(i);
@@ -437,7 +440,9 @@ export function appendCards(
     el.dataset.hcIndex = String(first + i);
     return el;
   });
-  grid.append(...els);
+  const end = grid.querySelector(":scope > .hc-show-more-row");
+  if (end) end.before(...els);
+  else grid.append(...els);
   return els;
 }
 
@@ -457,7 +462,8 @@ export function showMoreButton(section: HTMLElement, run: () => void, rearm: () 
   // it is not drawn away from under the reader; on leaving, loading resumes.
   btn.addEventListener("blur", rearm);
   const grid = section.querySelector(":scope > .hc-grid");
-  if (grid) grid.after(row);
+  if (grid?.hasClass("hc-shelf")) grid.append(row);
+  else if (grid) grid.after(row);
   else section.append(row);
   return row;
 }

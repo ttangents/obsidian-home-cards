@@ -33,10 +33,10 @@ function visibleCards(root: HTMLElement): HTMLElement[] {
   return root.findAll(STOPS).filter((el) => !el.hasClass("is-hidden") && el.offsetParent !== null);
 }
 
-function isStaggeredStop(el: HTMLElement | null): boolean {
+function isLayoutStop(el: HTMLElement | null, selector: string): boolean {
   const parent = el?.parentElement;
-  const grid = parent?.matches(".hc-show-more-row") ? parent.previousElementSibling : parent;
-  return grid?.matches(".hc-staggered") === true &&
+  const grid = parent?.matches(".hc-show-more-row") ? parent.closest(".hc-shelf") ?? parent.previousElementSibling : parent;
+  return grid?.matches(selector) === true &&
     grid.closest(".home-cards")?.getAttribute("data-view") === "grid";
 }
 
@@ -45,9 +45,9 @@ export function nextCard(cards: readonly HTMLElement[], from: HTMLElement | null
   if (!cards.length) return null;
   const at = from ? cards.indexOf(from) : -1;
   if (at < 0) return cards[0];
-  const staggered = isStaggeredStop(from);
-  if (dir === "next" || (staggered && dir === "down")) return cards[Math.min(at + 1, cards.length - 1)];
-  if (dir === "prev" || (staggered && dir === "up")) return cards[Math.max(at - 1, 0)];
+  const readingOrder = isLayoutStop(from, ".hc-staggered, .hc-shelf");
+  if (dir === "next" || (readingOrder && dir === "down")) return cards[Math.min(at + 1, cards.length - 1)];
+  if (dir === "prev" || (readingOrder && dir === "up")) return cards[Math.max(at - 1, 0)];
   const box = from?.getBoundingClientRect();
   if (!box) return null;
   const centre = (r: DOMRect) => r.left + r.width / 2;
@@ -78,7 +78,7 @@ export function handleStaggeredKeys(root: HTMLElement, evt: KeyboardEvent): void
   if (evt.defaultPrevented || evt.isComposing || evt.metaKey || evt.ctrlKey || evt.altKey || evt.shiftKey) return;
   const dir = MOVEMENT[evt.key];
   const from = evt.target;
-  if (!dir || !(from instanceof HTMLElement) || !from.matches(STOPS) || !isStaggeredStop(from)) return;
+  if (!dir || !(from instanceof HTMLElement) || !from.matches(STOPS) || !isLayoutStop(from, ".hc-staggered")) return;
   evt.preventDefault();
   evt.stopPropagation();
   moveFocus(root, from, dir);

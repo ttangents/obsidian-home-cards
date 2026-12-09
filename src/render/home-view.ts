@@ -52,7 +52,7 @@ import {
   type ResolvedPage,
 } from "../settings/pages";
 import { sectionCardDesign } from "../settings/normalize";
-import { VIEW_MODES, usesStaggeredColumns, type ViewMode } from "../settings/schema";
+import { VIEW_MODES, effectiveSectionLayout, type ViewMode } from "../settings/schema";
 import type { SettingsAccess } from "../settings/store";
 import { applyAppearance } from "./appearance";
 import { applyTemplate, createNote, cardActions, rediscoverNote, type MarkActions } from "./actions";
@@ -71,6 +71,7 @@ import { dekObserver } from "./lazy-deks";
 import { NearEnd } from "./near-end";
 import { PictureLoader } from "./picture-loader";
 import { StaggeredColumns } from "./staggered";
+import { shelfControls } from "./shelf";
 import { renderBackgroundPicker, type BackgroundPicker } from "./swatches";
 import { renderUpdateNotice } from "./whats-new";
 
@@ -573,7 +574,10 @@ export class HomeView extends ItemView implements HoverParent {
     const shell = this.shell;
     if (!shell) return;
     this.paintMode(shell);
-    for (const section of this.drawing.values()) this.staggered?.sync(section.el);
+    for (const section of this.drawing.values()) {
+      this.staggered?.sync(section.el);
+      section.shelf?.sync();
+    }
     const card = this.focusedCard;
     if (card && shell.body.contains(card) && card.offsetParent !== null) {
       card.focus({ preventScroll: true });
@@ -695,6 +699,7 @@ export class HomeView extends ItemView implements HoverParent {
     this.pictureLoader = null;
     this.staggered?.dispose();
     this.staggered = null;
+    for (const section of this.drawing.values()) section.shelf?.dispose();
     this.drawing = new Map();
   }
 
@@ -781,12 +786,12 @@ export class HomeView extends ItemView implements HoverParent {
       const all = [...cards, ...more];
       const menuContext: CardMenuContext = { sectionKind: config.kind, moves };
       const dragId = planned.draggable ? config.id : undefined;
-      const staggered = usesStaggeredColumns(sectionCardDesign(config, settings));
-      if (staggered) this.staggered ??= new StaggeredColumns(this.containerEl);
+      const layout = effectiveSectionLayout(sectionCardDesign(config, settings));
+      if (layout === "staggered-columns") this.staggered ??= new StaggeredColumns(this.containerEl);
       // Cards are drawn after, in batches; the section starts with none.
       const el = renderSection(parent, planned.title, [], settings, this.actions, {
         style: { kind: config.kind, classes: cssClassList(config.cssClass) },
-        staggered,
+        layout,
         menuContext,
         count: cards.length,
         heldBack: more.length > 0,
@@ -836,6 +841,12 @@ export class HomeView extends ItemView implements HoverParent {
         menuContext,
         dragId: dragId ?? null,
         showMore: null,
+        shelf: layout === "shelf" ? shelfControls(el, () => {
+          const pending = this.drawing.get(config.id)?.showMore;
+          if (pending && el.contains(pending) && !pending.hasClass("is-hidden") && !holdsFocus(pending)) {
+            this.drawNext(config.id);
+          }
+        }) : undefined,
       };
       this.drawing.set(config.id, section);
       sections.push(section);
@@ -850,7 +861,10 @@ export class HomeView extends ItemView implements HoverParent {
       section.showMore = showMoreButton(
         section.el,
         () => afterShowMore(this.drawNext(id), this.shell?.live ?? null),
-        () => this.applyFilter()
+        () => {
+          this.applyFilter();
+          section.shelf?.rearm();
+        }
       );
       section.showMore.dataset.hcFor = id;
     });
@@ -943,6 +957,7 @@ export class HomeView extends ItemView implements HoverParent {
       // A section the filter emptied is noise.
       el.toggleClass("is-hidden", q !== "" && count === 0);
       this.staggered?.sync(el);
+      section.shelf?.sync();
     }
   }
 
@@ -976,4 +991,5 @@ interface SectionCards {
   dragId: string | null;
   /** Show more cards, after the drawn cards while some are undrawn. */
   showMore: HTMLElement | null;
+  shelf?: ReturnType<typeof shelfControls>;
 }

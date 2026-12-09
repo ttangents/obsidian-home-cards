@@ -168,7 +168,7 @@ class HomeCardsBasesView extends BasesView {
       const key = basesFoldKey(place, this.config.name, title);
       return renderSection(frame, title, [], settings, this.actions, {
         count: entries.length,
-        staggered: staggered !== null,
+        layout: staggered ? "staggered-columns" : "grid",
         fold: {
           collapsed: folded.has(key),
           onToggle: (collapsed) => {

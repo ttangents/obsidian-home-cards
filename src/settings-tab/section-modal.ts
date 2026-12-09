@@ -17,15 +17,15 @@ import { RELATE_INCOMPATIBLE, type RelateStatus } from "../compose/relate";
 import { pictureCandidates } from "../compose/images";
 import { discoverPropertyTypes } from "../compose/vault";
 import { renderCardPreview } from "../render/card";
-import { cardImageOf, sectionCardDesign } from "../settings/normalize";
+import { cardDefaultsOf, cardImageOf, sectionCardDesign, selectSectionSource } from "../settings/normalize";
 import { isVaultNote } from "../vault-note";
 import {
   autoTitle,
   CARD_DESIGNS,
   CARD_PICTURE_FITS,
   CARD_PICTURE_SHAPES,
-  offersStaggeredColumns,
-  GRID_LAYOUTS,
+  effectiveSectionLayout,
+  sectionLayouts,
   usesStaggeredColumns,
   PICTURE_SOURCES,
   FILE_FIELDS,
@@ -80,7 +80,8 @@ export class SectionModal extends Modal {
   constructor(
     private readonly context: EditorContext,
     private readonly cfg: SectionConfig,
-    private readonly onDone: () => void
+    private readonly onDone: () => void,
+    private useSourceDefault = false
   ) {
     super(context.app);
   }
@@ -158,7 +159,8 @@ export class SectionModal extends Modal {
         .setValue(cfg.kind)
         .onChange((v) => {
           if (!isChoice(SECTION_KINDS, v)) return;
-          cfg.kind = v;
+          const defaults = this.useSourceDefault ? cardDefaultsOf(this.context.store.settings) : undefined;
+          selectSectionSource(cfg, v, defaults);
           redraw();
         })
     );
@@ -266,7 +268,9 @@ export class SectionModal extends Modal {
     const existing = sectionCardDesign(this.cfg, settings);
     const design: SectionCardDesign = { ...existing, propertiesShown: [...existing.propertiesShown] };
     const choice = new Setting(parent).setName("Card design");
-    const layout = new Setting(parent).setName("Layout").setDesc("Staggered columns fit cards of different heights together.");
+    const layout = new Setting(parent).setName("Layout");
+    const layoutPreview = layout.controlEl.createSpan({ cls: "hc-layout-preview", attr: { "aria-hidden": "true" } });
+    for (let i = 0; i < 4; i++) layoutPreview.createSpan();
     const preview = parent.createDiv({ cls: "home-cards hc-card-preview", attr: {
       "data-surface": settings.cardSurface, "data-view": "grid", role: "region", "aria-label": "Live card preview",
     } });
@@ -282,13 +286,22 @@ export class SectionModal extends Modal {
     const show = (setting: Setting, visible: boolean) => { setting.settingEl.hidden = !visible; };
     for (const item of [layout, picture, fit, shape, byline, fields, lines]) item.settingEl.addClass("hc-card-editor-detail");
     let layoutControl: DropdownComponent;
+    let previousDesign: SectionCardDesign["design"] | undefined;
     const update = () => {
       const row = design.design === "row";
       const detailed = design.design === "summary" || design.design === "cover";
       details.hidden = row;
-      show(layout, offersStaggeredColumns(design.design));
-      const staggered = usesStaggeredColumns(design);
-      layoutControl.setValue(staggered ? "staggered-columns" : "grid");
+      const choices = sectionLayouts(design.design);
+      const selected = effectiveSectionLayout(design);
+      show(layout, choices.length > 0);
+      if (previousDesign !== design.design) {
+        layoutControl.selectEl.empty();
+        addChoices(layoutControl, choices);
+        previousDesign = design.design;
+      }
+      layoutControl.setValue(selected);
+      layoutPreview.dataset.layout = selected;
+      const staggered = selected === "staggered-columns";
       preview.toggleClass("hc-staggered-preview", staggered);
       show(fit, design.picture !== "none");
       show(shape, !staggered && design.picture !== "none" && design.pictureFit === "crop" && design.design !== "summary");
@@ -310,12 +323,14 @@ export class SectionModal extends Modal {
       };
     choice.addDropdown((d) => addChoices(d, CARD_DESIGNS).setValue(design.design).onChange((value) => {
       if (!isChoice(CARD_DESIGNS, value)) return;
+      this.useSourceDefault = false;
       design.design = value;
       change();
     }));
     layout.addDropdown((d) => {
-      layoutControl = addChoices(d, GRID_LAYOUTS).onChange((value) => {
-        if (!isChoice(GRID_LAYOUTS, value)) return;
+      layoutControl = d.onChange((value) => {
+        if (!isChoice(sectionLayouts(design.design), value)) return;
+        this.useSourceDefault = false;
         design.layout = value;
         change();
       });

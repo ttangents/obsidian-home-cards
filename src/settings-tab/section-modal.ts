@@ -24,6 +24,9 @@ import {
   CARD_DESIGNS,
   CARD_PICTURE_FITS,
   CARD_PICTURE_SHAPES,
+  offersStaggeredColumns,
+  GRID_LAYOUTS,
+  usesStaggeredColumns,
   PICTURE_SOURCES,
   FILE_FIELDS,
   isChoice,
@@ -263,6 +266,7 @@ export class SectionModal extends Modal {
     const existing = sectionCardDesign(this.cfg, settings);
     const design: SectionCardDesign = { ...existing, propertiesShown: [...existing.propertiesShown] };
     const choice = new Setting(parent).setName("Card design");
+    const layout = new Setting(parent).setName("Layout").setDesc("Staggered columns fit cards of different heights together.");
     const preview = parent.createDiv({ cls: "home-cards hc-card-preview", attr: {
       "data-surface": settings.cardSurface, "data-view": "grid", role: "region", "aria-label": "Live card preview",
     } });
@@ -276,13 +280,18 @@ export class SectionModal extends Modal {
     const lines = new Setting(details).setName("Summary lines");
 
     const show = (setting: Setting, visible: boolean) => { setting.settingEl.hidden = !visible; };
-    for (const item of [picture, fit, shape, byline, fields, lines]) item.settingEl.addClass("hc-card-editor-detail");
+    for (const item of [layout, picture, fit, shape, byline, fields, lines]) item.settingEl.addClass("hc-card-editor-detail");
+    let layoutControl: DropdownComponent;
     const update = () => {
       const row = design.design === "row";
       const detailed = design.design === "summary" || design.design === "cover";
       details.hidden = row;
+      show(layout, offersStaggeredColumns(design.design));
+      const staggered = usesStaggeredColumns(design);
+      layoutControl.setValue(staggered ? "staggered-columns" : "grid");
+      preview.toggleClass("hc-staggered-preview", staggered);
       show(fit, design.picture !== "none");
-      show(shape, design.picture !== "none" && design.pictureFit === "crop" && design.design !== "summary");
+      show(shape, !staggered && design.picture !== "none" && design.pictureFit === "crop" && design.design !== "summary");
       show(fields, detailed || design.design === "poster");
       show(lines, detailed || design.design === "poster");
       void this.drawCardPreview(preview, design);
@@ -304,6 +313,13 @@ export class SectionModal extends Modal {
       design.design = value;
       change();
     }));
+    layout.addDropdown((d) => {
+      layoutControl = addChoices(d, GRID_LAYOUTS).onChange((value) => {
+        if (!isChoice(GRID_LAYOUTS, value)) return;
+        design.layout = value;
+        change();
+      });
+    });
     picture.addDropdown((d) => addChoices(d, PICTURE_SOURCES).setValue(design.picture).onChange((value) => {
       if (!isChoice(PICTURE_SOURCES, value)) return;
       design.picture = value;
@@ -376,7 +392,9 @@ export class SectionModal extends Modal {
       }, file);
       if (epoch !== this.previewEpoch || !parent.isConnected) return;
       parent.empty();
-      renderCardPreview(parent, card, { ...settings, pictureShapes: this.context.pictureShapes });
+      renderCardPreview(parent, card, {
+        ...settings, pictureShapes: this.context.pictureShapes, staggered: usesStaggeredColumns(design),
+      });
     } catch {
       if (epoch === this.previewEpoch && parent.isConnected) parent.setText("Could not read the preview note.");
     }

@@ -1,0 +1,31 @@
+/* The grid continues to determine the responsive tracks. Only in Overview
+   are cards positioned independently along each track. */
+.home-cards[data-view="grid"] .hc-staggered-ready {
+  position: relative;
+  block-size: var(--_hc-staggered-height);
+  --_hc-staggered-picture-max: none;
+}
+.home-cards[data-view="grid"] .hc-staggered-ready > .hc-designed.hc-card {
+  position: absolute;
+  box-sizing: border-box;
+  inline-size: var(--_hc-staggered-width);
+  inset-inline-start: var(--_hc-staggered-start, 0px);
+  inset-block-start: var(--_hc-staggered-top, 0px);
+}
+.home-cards[data-view="grid"] .hc-staggered-single {
+  --_hc-staggered-picture-max: 50vh;
+}
+.home-cards[data-view="grid"] .hc-staggered > .hc-designed {
+  --_hc-cover-ratio: var(--_hc-staggered-picture-ratio, 16 / 9);
+}
+.home-cards[data-view="grid"] :is(.hc-staggered, .hc-staggered-preview) .hc-cover:not(.is-placeholder) {
+  max-block-size: var(--_hc-staggered-picture-max, 50vh);
+}
+.home-cards[data-view="grid"] .hc-staggered-ready > .hc-designed[data-design="poster"].has-cover {
+  /* Give a capped portrait a definite height without shrinking its column width. */
+  aspect-ratio: auto;
+  block-size: calc(var(--_hc-staggered-width) / (var(--hc-cover-ratio, var(--_hc-cover-ratio))));
+  max-block-size: var(--_hc-staggered-picture-max);
+}
+.hc-staggered-preview .hc-designed { --_hc-cover-ratio: var(--_hc-staggered-picture-ratio, 16 / 9); }
+.home-cards[data-view="grid"] .hc-staggered .hc-cover-stand-in { block-size: 100%; }

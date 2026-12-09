@@ -16,6 +16,7 @@ import type { PictureLoader } from "./picture-loader";
 export type CardOptions = Pick<HomeCardsSettings, "showGlyph" | "showRubric" | "showDeks"> & {
   pictureLoader?: PictureLoader;
   pictureShapes?: PictureShapes;
+  staggered?: boolean;
 };
 
 /** What a card does when used; render/actions.ts supplies the real ones. */
@@ -255,17 +256,19 @@ function renderCover(el: HTMLElement, card: CardItem, design: "cover" | "poster"
   el.addClass("has-cover");
   // A whole picture can use its known shape. Keep this ratio for the life
   // of the card, including the first load and any fallback.
-  if (card.design?.pictureFit === "whole") {
+  if (opts.staggered || card.design?.pictureFit === "whole") {
     const ratio = opts.pictureShapes?.get(card.pictures[0]?.cacheKey);
-    if (ratio !== undefined) el.style.setProperty("--_hc-cover-ratio", String(ratio));
+    const property = opts.staggered ? "--_hc-staggered-picture-ratio" : "--_hc-cover-ratio";
+    if (ratio !== undefined) el.style.setProperty(property, String(ratio));
   }
   const missing = () => {
-    if (design === "poster") {
+    if (design === "poster" && !opts.staggered) {
       cover.remove();
       el.removeClass("has-cover");
       return;
     }
-    cover.addClass("is-placeholder");
+    // An exhausted picture keeps its reserved frame in Staggered columns.
+    if (!opts.staggered || !card.pictures.length) cover.addClass("is-placeholder");
     standIn(cover, card, "hc-cover-stand-in");
   };
   if (card.pictures.length) renderImage(cover, card.pictures, "", opts, missing);
@@ -329,6 +332,7 @@ function renderCard(
 }
 
 export interface SectionOptions {
+  staggered?: boolean;
   /** Shown in place of the grid when the section has no cards. */
   emptyText?: string;
   /**
@@ -382,7 +386,7 @@ export function renderSection(
   actions: CardActions,
   options: SectionOptions = {}
 ): HTMLElement {
-  const { emptyText = "", more = [], heldBack = false, count = cards.length, fold, paging, menuContext = {}, create, dragId, drop, style } = options;
+  const { emptyText = "", more = [], heldBack = false, count = cards.length, fold, paging, menuContext = {}, create, dragId, drop, style, staggered = false } = options;
   const section = parent.createDiv({ cls: "hc-section" });
   if (style) {
     section.dataset.kind = style.kind;
@@ -397,9 +401,10 @@ export function renderSection(
     section.createDiv({ cls: "hc-empty", text: emptyText });
     return section;
   }
-  const grid = section.createDiv({ cls: "hc-grid" });
+  const grid = section.createDiv({ cls: staggered ? "hc-grid hc-staggered" : "hc-grid" });
+  const cardOptions = { ...opts, staggered };
   [...cards, ...more].forEach((card, i) => {
-    renderCard(grid, card, opts, actions, menuContext, dragId ?? null).dataset.hcIndex = String(i);
+    renderCard(grid, card, cardOptions, actions, menuContext, dragId ?? null).dataset.hcIndex = String(i);
   });
   if ((more.length || heldBack) && paging) {
     const row = section.createDiv({ cls: "hc-more-row" });
@@ -426,8 +431,9 @@ export function appendCards(
   // Drawn off the page first: if a card fails to draw, none of these
   // reach the page, so drawing them again later doubles nothing.
   const staging = createDiv({ cls: "hc-grid" });
+  const cardOptions = { ...opts, staggered: grid.hasClass("hc-staggered") };
   const els = cards.map((card, i) => {
-    const el = renderCard(staging, card, opts, actions, menuContext, dragFrom);
+    const el = renderCard(staging, card, cardOptions, actions, menuContext, dragFrom);
     el.dataset.hcIndex = String(first + i);
     return el;
   });

@@ -16,6 +16,8 @@ import {
   CARD_PICTURE_FITS,
   CARD_PICTURE_SHAPES,
   isChoice,
+  offersStaggeredColumns,
+  GRID_LAYOUTS,
   PICTURE_SOURCES,
   type CardImage,
   type HomeCardsSettings,
@@ -98,6 +100,8 @@ export function basesCardDesign(config: OptionsSource, settings: HomeCardsSettin
   return {
     ...old,
     design,
+    // Keep the original layout key for older views, including legacy Rows.
+    layout: offersStaggeredColumns(design) ? pick(GRID_LAYOUTS, config.get("cardLayout"), "grid") : old.layout,
     summaryLines: cardDefaultsOf(settings).summaryLines,
     picture: pick(PICTURE_SOURCES, config.get("pictureSource"), "automatic"),
     pictureFit: pick(CARD_PICTURE_FITS, config.get("pictureFit"), old.pictureFit),
@@ -112,11 +116,17 @@ export function basesDesignMenu(config: OptionsSource): BasesAllOptions[] {
     const key = config.get("design");
     return isChoice(CARD_DESIGNS, key) ? key : null;
   };
+  const hasLayoutChoice = () => {
+    const choice = design();
+    return choice !== null && offersStaggeredColumns(choice);
+  };
   const showsPicture = () => design() !== "row" && config.get("pictureSource") !== "none";
   return [
     { type: "dropdown", key: "design", displayName: "Card design", default: "",
       options: { "": "From earlier options", ...labels(CARD_DESIGNS) } },
     { ...layout, shouldHide: () => design() !== null },
+    { type: "dropdown", key: "cardLayout", displayName: "Layout", default: "grid",
+      options: labels(GRID_LAYOUTS), shouldHide: () => !hasLayoutChoice() },
     { ...picture, shouldHide: () => design() !== null },
     { type: "dropdown", key: "pictureSource", displayName: "Picture", default: "automatic",
       options: labels(PICTURE_SOURCES), shouldHide: () => design() === null || design() === "row" },
@@ -124,7 +134,7 @@ export function basesDesignMenu(config: OptionsSource): BasesAllOptions[] {
     { type: "dropdown", key: "pictureFit", displayName: "Picture fit", default: "crop",
       options: labels(CARD_PICTURE_FITS), shouldHide: () => design() === null || !showsPicture() },
     { type: "dropdown", key: "pictureShape", displayName: "Frame shape", default: "wide",
-      options: labels(CARD_PICTURE_SHAPES), shouldHide: () => !showsPicture() || config.get("pictureFit") === "whole" || (design() !== "cover" && design() !== "poster") },
+      options: labels(CARD_PICTURE_SHAPES), shouldHide: () => !showsPicture() || !hasLayoutChoice() || config.get("pictureFit") === "whole" || config.get("cardLayout") === "staggered-columns" },
   ];
 }
 

@@ -33,13 +33,21 @@ function visibleCards(root: HTMLElement): HTMLElement[] {
   return root.findAll(STOPS).filter((el) => !el.hasClass("is-hidden") && el.offsetParent !== null);
 }
 
+function isStaggeredStop(el: HTMLElement | null): boolean {
+  const parent = el?.parentElement;
+  const grid = parent?.matches(".hc-show-more-row") ? parent.previousElementSibling : parent;
+  return grid?.matches(".hc-staggered") === true &&
+    grid.closest(".home-cards")?.getAttribute("data-view") === "grid";
+}
+
 /** The card to move to: in page order, or the nearest in the row below or above. */
 export function nextCard(cards: readonly HTMLElement[], from: HTMLElement | null, dir: Direction): HTMLElement | null {
   if (!cards.length) return null;
   const at = from ? cards.indexOf(from) : -1;
   if (at < 0) return cards[0];
-  if (dir === "next") return cards[Math.min(at + 1, cards.length - 1)];
-  if (dir === "prev") return cards[Math.max(at - 1, 0)];
+  const staggered = isStaggeredStop(from);
+  if (dir === "next" || (staggered && dir === "down")) return cards[Math.min(at + 1, cards.length - 1)];
+  if (dir === "prev" || (staggered && dir === "up")) return cards[Math.max(at - 1, 0)];
   const box = from?.getBoundingClientRect();
   if (!box) return null;
   const centre = (r: DOMRect) => r.left + r.width / 2;
@@ -53,6 +61,27 @@ export function nextCard(cards: readonly HTMLElement[], from: HTMLElement | null
   const row = rows.filter(({ r }) => Math.abs((dir === "down" ? r.top : r.bottom) - edge) < 2);
   row.sort((a, b) => Math.abs(centre(a.r) - centre(box)) - Math.abs(centre(b.r) - centre(box)));
   return row[0]?.c ?? from;
+}
+
+const MOVEMENT: Readonly<Partial<Record<string, Direction>>> = {
+  j: "next", k: "prev", ArrowRight: "next", ArrowLeft: "prev", ArrowDown: "down", ArrowUp: "up",
+};
+
+function moveFocus(root: HTMLElement, from: HTMLElement | null, dir: Direction): void {
+  const target = nextCard(visibleCards(root), from, dir);
+  target?.focus();
+  target?.scrollIntoView({ block: "nearest" });
+}
+
+/** Bases has no Home Cards key scope. Handle navigation from its staggered cards and batch buttons. */
+export function handleStaggeredKeys(root: HTMLElement, evt: KeyboardEvent): void {
+  if (evt.defaultPrevented || evt.isComposing || evt.metaKey || evt.ctrlKey || evt.altKey || evt.shiftKey) return;
+  const dir = MOVEMENT[evt.key];
+  const from = evt.target;
+  if (!dir || !(from instanceof HTMLElement) || !from.matches(STOPS) || !isStaggeredStop(from)) return;
+  evt.preventDefault();
+  evt.stopPropagation();
+  moveFocus(root, from, dir);
 }
 
 /** Register the page's keys in its scope. */
@@ -70,9 +99,7 @@ export function registerCardKeys(scope: Scope, root: () => HTMLElement | null, a
   const move = (dir: Direction) => (evt: KeyboardEvent) => {
     const body = root();
     if (typing(evt) || !body) return true;
-    const target = nextCard(visibleCards(body), at(), dir);
-    target?.focus();
-    target?.scrollIntoView({ block: "nearest" });
+    moveFocus(body, at(), dir);
     return false;
   };
   scope.register([], "/", (evt) => {
@@ -80,12 +107,7 @@ export function registerCardKeys(scope: Scope, root: () => HTMLElement | null, a
     actions.focusSearch();
     return false;
   });
-  scope.register([], "j", move("next"));
-  scope.register([], "k", move("prev"));
-  scope.register([], "ArrowDown", move("down"));
-  scope.register([], "ArrowUp", move("up"));
-  scope.register([], "ArrowRight", move("next"));
-  scope.register([], "ArrowLeft", move("prev"));
+  for (const [key, dir] of Object.entries(MOVEMENT)) if (dir) scope.register([], key, move(dir));
   scope.register([], " ", (evt) => {
     const card = focused();
     if (typing(evt) || !card) return true;

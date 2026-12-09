@@ -51,7 +51,8 @@ import {
   type PageRef,
   type ResolvedPage,
 } from "../settings/pages";
-import { VIEW_MODES, type ViewMode } from "../settings/schema";
+import { sectionCardDesign } from "../settings/normalize";
+import { VIEW_MODES, usesStaggeredColumns, type ViewMode } from "../settings/schema";
 import type { SettingsAccess } from "../settings/store";
 import { applyAppearance } from "./appearance";
 import { applyTemplate, createNote, cardActions, rediscoverNote, type MarkActions } from "./actions";
@@ -69,6 +70,7 @@ import { registerCardKeys } from "./keyboard";
 import { dekObserver } from "./lazy-deks";
 import { NearEnd } from "./near-end";
 import { PictureLoader } from "./picture-loader";
+import { StaggeredColumns } from "./staggered";
 import { renderBackgroundPicker, type BackgroundPicker } from "./swatches";
 import { renderUpdateNotice } from "./whats-new";
 
@@ -138,6 +140,7 @@ export class HomeView extends ItemView implements HoverParent {
   /** Draws the next batch of a section whose Show more cards button nears the screen. */
   private nearing: NearEnd | null = null;
   private pictureLoader: PictureLoader | null = null;
+  private staggered: StaggeredColumns | null = null;
   private readonly actions: CardActions;
   /** Invalidates composes that finish after a newer one or a close. */
   private generation = 0;
@@ -563,13 +566,14 @@ export class HomeView extends ItemView implements HoverParent {
     return greetingFor(new Date(), { occasions: this.services.store.settings.greetingOccasions });
   }
 
-  /** Layout switches are pure CSS: no recompose, no network of listeners. */
+  /** Switch layouts without recomposing cards or replacing the focused element. */
   private setMode(mode: ViewMode): void {
     if (mode === this.mode) return;
     this.mode = mode;
     const shell = this.shell;
     if (!shell) return;
     this.paintMode(shell);
+    for (const section of this.drawing.values()) this.staggered?.sync(section.el);
     const card = this.focusedCard;
     if (card && shell.body.contains(card) && card.offsetParent !== null) {
       card.focus({ preventScroll: true });
@@ -689,6 +693,8 @@ export class HomeView extends ItemView implements HoverParent {
     this.nearing = null;
     this.pictureLoader?.dispose();
     this.pictureLoader = null;
+    this.staggered?.dispose();
+    this.staggered = null;
     this.drawing = new Map();
   }
 
@@ -775,9 +781,12 @@ export class HomeView extends ItemView implements HoverParent {
       const all = [...cards, ...more];
       const menuContext: CardMenuContext = { sectionKind: config.kind, moves };
       const dragId = planned.draggable ? config.id : undefined;
+      const staggered = usesStaggeredColumns(sectionCardDesign(config, settings));
+      if (staggered) this.staggered ??= new StaggeredColumns(this.containerEl);
       // Cards are drawn after, in batches; the section starts with none.
       const el = renderSection(parent, planned.title, [], settings, this.actions, {
         style: { kind: config.kind, classes: cssClassList(config.cssClass) },
+        staggered,
         menuContext,
         count: cards.length,
         heldBack: more.length > 0,
@@ -933,6 +942,7 @@ export class HomeView extends ItemView implements HoverParent {
       el.find(".hc-more-row")?.toggleClass("is-hidden", q !== "" || !(canMore || canFewer));
       // A section the filter emptied is noise.
       el.toggleClass("is-hidden", q !== "" && count === 0);
+      this.staggered?.sync(el);
     }
   }
 

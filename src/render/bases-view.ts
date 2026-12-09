@@ -33,15 +33,18 @@ import { buildCard, type CardContext, type CardItem } from "../compose/card";
 import type { PictureShapes } from "../compose/picture-shapes";
 import type { DekCache } from "../compose/dek-cache";
 import { cardImageOf } from "../settings/normalize";
+import { usesStaggeredColumns } from "../settings/schema";
 import type { SettingsAccess } from "../settings/store";
 import { applyAppearance } from "./appearance";
 import { cardActions, type MarkActions } from "./actions";
 import type { BackgroundStore } from "./backgrounds";
 import type { TypifyIcons } from "./legacy-typify";
 import { afterShowMore, appendCards, holdsFocus, liveRegion, renderSection, settleDek, showMoreButton, type CardActions } from "./card";
+import { handleStaggeredKeys } from "./keyboard";
 import { dekObserver } from "./lazy-deks";
 import { NearEnd } from "./near-end";
 import { PictureLoader } from "./picture-loader";
+import { StaggeredColumns } from "./staggered";
 
 export const BASES_VIEW_ID = "home-cards";
 
@@ -80,6 +83,7 @@ class HomeCardsBasesView extends BasesView {
   ) {
     super(controller);
     this.root = containerEl.createDiv({ cls: "hc-in-bases" });
+    this.registerDomEvent(this.root, "keydown", (evt) => handleStaggeredKeys(this.root, evt));
     this.actions = cardActions(app, this, this.hover, BASES_VIEW_ID, services.marks);
     // Settings edits redraw the view; the Component releases the handler.
     // Bases fills `data` only once the query first runs, which for a base
@@ -159,10 +163,12 @@ class HomeCardsBasesView extends BasesView {
     // hover preview, they are not: unrelated views would share them.
     const place = this.place();
     const folded = new Set(place ? this.folds() : []);
+    const staggered = usesStaggeredColumns(design) ? new StaggeredColumns(this.root) : null;
     const sections = groups.map(({ title, entries }, g) => {
       const key = basesFoldKey(place, this.config.name, title);
       return renderSection(frame, title, [], settings, this.actions, {
         count: entries.length,
+        staggered: staggered !== null,
         fold: {
           collapsed: folded.has(key),
           onToggle: (collapsed) => {
@@ -192,6 +198,7 @@ class HomeCardsBasesView extends BasesView {
         const els = appendCards(sections[group], cards, cardOptions, this.actions, first);
         for (const el of els) deks.watch(el);
         latest[group].push(...els);
+        staggered?.sync(sections[group]);
       },
       (group) => sections[group].hasClass("is-collapsed"),
       undefined,
@@ -275,6 +282,7 @@ class HomeCardsBasesView extends BasesView {
       near.dispose();
       deks.dispose();
       pictureLoader.dispose();
+      staggered?.dispose();
     };
 
     await loader.next();
@@ -287,6 +295,7 @@ class HomeCardsBasesView extends BasesView {
     // A standalone base already has Bases' New action in its toolbar.
     if (!place.toLowerCase().endsWith(".base")) this.renderBar(root);
     root.append(...Array.from(frame.childNodes));
+    if (staggered) sections.forEach((section) => staggered.sync(section));
     live = liveRegion(root);
     update();
   }

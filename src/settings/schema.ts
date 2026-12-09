@@ -182,10 +182,15 @@ export const CARD_DESIGNS = [
   { id: "row", label: "Row" },
 ] as const satisfies readonly Choice[];
 
-/** Stored layouts include those that ship after the new card designs. */
-export const SECTION_LAYOUTS = [
+/** The layouts a pictured section or Bases view can use today. */
+export const GRID_LAYOUTS = [
   { id: "grid", label: "Grid" },
   { id: "staggered-columns", label: "Staggered columns" },
+] as const satisfies readonly Choice[];
+
+/** Stored layouts also include Shelf, which later builds can draw. */
+export const SECTION_LAYOUTS = [
+  ...GRID_LAYOUTS,
   { id: "shelf", label: "Shelf" },
 ] as const satisfies readonly Choice[];
 
@@ -217,6 +222,15 @@ export interface SectionCardDesign {
   propertiesShown: string[];
   /** Zero keeps the summary hidden. */
   summaryLines: number;
+}
+
+export function offersStaggeredColumns(design: SectionCardDesign["design"]): boolean {
+  return design === "cover" || design === "poster";
+}
+
+/** A remembered layout may belong to another design, or to a later build. */
+export function usesStaggeredColumns(card: Pick<SectionCardDesign, "design" | "layout">): boolean {
+  return card.layout === "staggered-columns" && offersStaggeredColumns(card.design);
 }
 
 /** The starting design and summary length for new sections. */

@@ -32,6 +32,7 @@ import {
   isChoice,
   isGenerated,
   needsRelate,
+  newSectionId,
   REDISCOVER_STRATEGIES,
   LIMITS,
   SECTION_KINDS,
@@ -52,6 +53,12 @@ const SOURCE_NOTES: Partial<Record<SectionKind, string>> = {
   related: "Notes linked to what you opened most recently, or sharing links or tags with it.",
   "recent-opened": "Notes opened on this device, the latest first.",
   relate: "Notes from a search in the Relate plugin, which reads relationships, chains of links and dates. Each card says why it matches.",
+};
+
+const LAYOUT_DESCRIPTIONS: Record<SectionCardDesign["layout"], string> = {
+  grid: "Cards line up in rows.",
+  "staggered-columns": "Cards of different heights fit together in columns.",
+  shelf: "Cards stay in one row that scrolls sideways.",
 };
 
 /** Free-text section fields bound by the same kind of row. */
@@ -269,6 +276,9 @@ export class SectionModal extends Modal {
     const design: SectionCardDesign = { ...existing, propertiesShown: [...existing.propertiesShown] };
     const choice = new Setting(parent).setName("Card design");
     const layout = new Setting(parent).setName("Layout");
+    const layoutId = `hc-layout-${newSectionId()}`;
+    layout.nameEl.id = layoutId;
+    layout.descEl.id = `${layoutId}-description`;
     const layoutPreview = layout.controlEl.createSpan({ cls: "hc-layout-preview", attr: { "aria-hidden": "true" } });
     for (let i = 0; i < 4; i++) layoutPreview.createSpan();
     const preview = parent.createDiv({ cls: "home-cards hc-card-preview", attr: {
@@ -300,6 +310,7 @@ export class SectionModal extends Modal {
         previousDesign = design.design;
       }
       layoutControl.setValue(selected);
+      layout.setDesc(LAYOUT_DESCRIPTIONS[selected]);
       layoutPreview.dataset.layout = selected;
       const staggered = selected === "staggered-columns";
       preview.toggleClass("hc-staggered-preview", staggered);
@@ -328,6 +339,8 @@ export class SectionModal extends Modal {
       change();
     }));
     layout.addDropdown((d) => {
+      d.selectEl.setAttribute("aria-labelledby", layout.nameEl.id);
+      d.selectEl.setAttribute("aria-describedby", layout.descEl.id);
       layoutControl = d.onChange((value) => {
         if (!isChoice(sectionLayouts(design.design), value)) return;
         this.useSourceDefault = false;

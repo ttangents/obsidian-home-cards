@@ -3,7 +3,7 @@ import { test } from "vitest";
 import { newCardSection, normalizeSettingsV4, selectSectionSource } from "../src/settings/normalize";
 import { effectiveSectionLayout, sectionLayouts } from "../src/settings/schema";
 
-test("the editor and renderer agree on the layouts each design offers", () => {
+test("each design offers its supported layouts and falls back to Grid when needed", () => {
   const choices = {
     summary: ["grid", "shelf"],
     cover: ["grid", "staggered-columns", "shelf"],
@@ -44,14 +44,18 @@ test("a new Continue working section starts as a Summary shelf and survives a re
 test("editing a saved source leaves the selected design and layout alone", () => {
   const existing = normalizeSettingsV4({version: 4, sections: [
     { id: "saved", kind: "continue", card: { design: "cover", layout: "grid" } },
-    { id: "other", kind: "recent-opened", card: { design: "cover", layout: "staggered-columns" } },
+    { id: "other", kind: "recent-opened", card: {
+      design: "cover", layout: "staggered-columns", underTitle: "author", propertiesShown: ["year"],
+    } },
+    { id: "reading", kind: "recent-opened", card: { design: "summary", layout: "shelf" } },
   ]}).sections;
   for (const section of existing) {
-    const saved = section.card;
+    const saved = structuredClone(section.card);
     selectSectionSource(section, "continue");
     assert.equal(section.kind, "continue");
     assert.deepEqual(section.card, saved);
   }
   assert.equal(existing[0].card?.layout, "grid");
   assert.equal(existing[1].card?.layout, "staggered-columns");
+  assert.equal(existing[2].card?.layout, "shelf");
 });

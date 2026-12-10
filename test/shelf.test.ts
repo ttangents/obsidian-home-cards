@@ -41,21 +41,25 @@ test("a new Continue working section starts as a Summary shelf and survives a re
   assert.equal(section.card?.layout, "grid");
 });
 
-test("editing a saved source leaves the selected design and layout alone", () => {
-  const existing = normalizeSettingsV4({version: 4, sections: [
-    { id: "saved", kind: "continue", card: { design: "cover", layout: "grid" } },
-    { id: "other", kind: "recent-opened", card: {
-      design: "cover", layout: "staggered-columns", underTitle: "author", propertiesShown: ["year"],
-    } },
-    { id: "reading", kind: "recent-opened", card: { design: "summary", layout: "shelf" } },
-  ]}).sections;
-  for (const section of existing) {
+test("changing the source of a saved section keeps its card preferences", () => {
+  for (const layout of ["grid", "staggered-columns", "shelf"] as const) {
+    const [section] = normalizeSettingsV4({
+      version: 4,
+      sections: [{
+        id: "reading",
+        kind: "recent-opened",
+        card: { design: "cover", layout, underTitle: "author", propertiesShown: ["year"] },
+      }],
+    }).sections;
+    assert.equal(section.kind, "recent-opened");
+    assert.equal(section.card?.design, "cover");
+    assert.equal(section.card?.layout, layout);
+    assert.equal(section.card?.underTitle, "author");
+    assert.deepEqual(section.card?.propertiesShown, ["year"]);
+
     const saved = structuredClone(section.card);
     selectSectionSource(section, "continue");
     assert.equal(section.kind, "continue");
     assert.deepEqual(section.card, saved);
   }
-  assert.equal(existing[0].card?.layout, "grid");
-  assert.equal(existing[1].card?.layout, "staggered-columns");
-  assert.equal(existing[2].card?.layout, "shelf");
 });

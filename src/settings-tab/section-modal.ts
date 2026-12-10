@@ -14,7 +14,7 @@ import { Modal, Setting, type App, type DropdownComponent, type TFile } from "ob
 import type { PictureShapes } from "../compose/picture-shapes";
 import { buildCard, type DekSource } from "../compose/card";
 import { RELATE_INCOMPATIBLE, type RelateStatus } from "../compose/relate";
-import { pictureCandidates } from "../compose/images";
+import { cardPictureSelection } from "../compose/images";
 import { discoverPropertyTypes } from "../compose/vault";
 import { renderCardPreview } from "../render/card";
 import { cardDefaultsOf, cardImageOf, sectionCardDesign, selectSectionSource } from "../settings/normalize";
@@ -414,7 +414,9 @@ export class SectionModal extends Modal {
         fields: design.propertiesShown,
         design: { ...design, propertiesShown: [...design.propertiesShown] },
         image: cardImageOf(design),
-        pictures: (note, cache) => pictureCandidates(this.app, note, cache, settings.imageProperties, design.picture === "automatic"),
+        pictures: (note, cache) => cardPictureSelection(this.app, note, cache, settings.imageProperties, {
+          includeEmbeds: design.picture === "automatic", webImages: settings.webImages === true,
+        }),
         icons: new Map(),
         deks: this.context.getDek,
       }, file);
@@ -422,6 +424,7 @@ export class SectionModal extends Modal {
       parent.empty();
       renderCardPreview(parent, card, {
         ...settings, pictureShapes: this.context.pictureShapes, staggered: usesStaggeredColumns(design),
+        canLoadWebPictures: () => this.context.store.settings.webImages === true,
       });
     } catch {
       if (epoch === this.previewEpoch && parent.isConnected) parent.setText("Could not read the preview note.");

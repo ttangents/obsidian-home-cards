@@ -7,13 +7,13 @@ import type { CachedMetadata, TFile } from "obsidian";
 import type { CardImage, HomeCardsSettings, SectionCardDesign } from "../settings/schema";
 import type { CardField } from "./base-fields";
 import { fieldLabel, fieldValue } from "./conditions";
-import { pictureStandIn, type CardPicture, type PictureStandIn } from "./images";
+import { pictureStandIn, type CardPictureSelection, type PictureStandIn } from "./images";
 import { formatField, projectFields } from "./projection";
 import { tagsOf } from "./scope";
 import { cleanTitle } from "./text";
 import { firstValue, formatDate, frontmatterValue, parseDateLike } from "./values";
 
-export interface CardItem {
+export interface CardItem extends CardPictureSelection {
   file: TFile;
   title: string;
   /** The named design and the information it can prioritize independently. */
@@ -40,8 +40,6 @@ export interface CardItem {
   fields: readonly CardField[];
   /** Resource URL of the card's image; null when it shows none. */
   image: string | null;
-  /** In order, so a corrupt image can hand its place to the next one. */
-  pictures: readonly CardPicture[];
   standIn?: PictureStandIn;
   imageMode: CardImage;
   /**
@@ -72,8 +70,8 @@ export interface CardContext {
   design?: SectionCardDesign;
   /** Finds a card's image; omitted where images are not offered. */
   imageUrl?: (file: TFile, cache: CachedMetadata | null) => string | null;
-  /** Ordered vault pictures and framing metadata. */
-  pictures?: (file: TFile, cache: CachedMetadata | null) => readonly CardPicture[];
+  /** Ordered vault pictures and the optional web fallback. */
+  pictures?: (file: TFile, cache: CachedMetadata | null) => CardPictureSelection;
   /** Typify icons by lowercase type; empty when the feature is off. */
   icons: ReadonlyMap<string, string>;
   /** Omit to leave deks `null` for the renderer to fill lazily. */
@@ -126,9 +124,8 @@ export async function buildCard(ctx: CardContext, file: TFile, lead?: string): P
   }
   const pictureSlot = ctx.image !== "none" && Boolean(ctx.pictures || ctx.imageUrl);
   const legacyUrl = pictureSlot && !ctx.pictures ? ctx.imageUrl?.(file, cache) : null;
-  const pictures = pictureSlot
-    ? ctx.pictures?.(file, cache) ?? (legacyUrl ? [{ url: legacyUrl, whole: false }] : [])
-    : [];
+  const selection = pictureSlot ? ctx.pictures?.(file, cache) : undefined;
+  const pictures = selection?.pictures ?? (legacyUrl ? [{ url: legacyUrl, whole: false }] : []);
   const image = pictures[0]?.url ?? null;
 
   return {
@@ -146,6 +143,7 @@ export async function buildCard(ctx: CardContext, file: TFile, lead?: string): P
     fields,
     image,
     pictures,
+    webPictures: selection?.webPictures,
     standIn: pictureSlot ? pictureStandIn(cache) : undefined,
     imageMode: image ? ctx.image : "none",
     imageSlot: pictureSlot ? ctx.image : "none",

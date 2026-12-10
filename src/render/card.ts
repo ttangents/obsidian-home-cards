@@ -17,6 +17,7 @@ export type CardOptions = Pick<HomeCardsSettings, "showGlyph" | "showRubric" | "
   pictureLoader?: PictureLoader;
   pictureShapes?: PictureShapes;
   staggered?: boolean;
+  canLoadWebPictures?: () => boolean;
 };
 
 /** What a card does when used; render/actions.ts supplies the real ones. */
@@ -68,32 +69,68 @@ export function paneFor(evt: MouseEvent | KeyboardEvent): PaneType | false {
   return where === true ? "tab" : where;
 }
 
-/** Use one image element, keeping its frame in place between local candidates. */
+/** Keep one image element while trying the vault sources, then the opted-in web sources. */
 function renderImage(
-  parent: HTMLElement, pictures: readonly CardPicture[], cls: string, opts: CardOptions, onExhausted: () => void
+  parent: HTMLElement, card: CardItem, cls: string, opts: CardOptions, onExhausted: () => void
 ): void {
   const loader = opts.pictureLoader;
   const image = parent.createEl("img", {
     cls, attr: { alt: "", loading: loader ? "eager" : "lazy", decoding: "async", draggable: "false" },
   });
-  const remaining = pictures[Symbol.iterator]();
+  const locals = card.pictures[Symbol.iterator]();
+  let web: AsyncGenerator<CardPicture, void> | undefined;
   let current: CardPicture | undefined;
-  const next = () => {
-    const candidate = remaining.next().value;
-    if (!candidate) {
-      image.remove();
-      onExhausted();
-      return;
-    }
+  const exhausted = () => {
+    image.remove();
+    onExhausted();
+  };
+  const defer = (request: () => void) => {
+    if (loader) loader.defer(image, request);
+    else request();
+  };
+  const prepare = (candidate: CardPicture) => {
     current = candidate;
     image.toggleClass("is-whole-picture", candidate.whole);
     image.addClass("hc-picture-pending");
     if (candidate.y === undefined) image.style.removeProperty("--_hc-picture-position");
     else image.style.setProperty("--_hc-picture-position", `center ${candidate.y}%`);
-    const request = () => { image.src = candidate.url; };
-    if (loader) loader.defer(image, request);
-    else request();
   };
+  const nextWeb = async () => {
+    if (!image.isConnected) return;
+    if (!card.webPictures || !opts.canLoadWebPictures?.()) {
+      exhausted();
+      return;
+    }
+
+    web ??= card.webPictures();
+    const candidate = (await web.next().catch(() => undefined))?.value;
+    if (!image.isConnected) return;
+    if (!candidate || !opts.canLoadWebPictures?.()) {
+      exhausted();
+      return;
+    }
+    prepare(candidate);
+    defer(() => {
+      if (!image.isConnected) return;
+      if (!opts.canLoadWebPictures?.()) {
+        exhausted();
+        return;
+      }
+      image.referrerPolicy = "no-referrer";
+      image.src = candidate.url;
+    });
+  };
+  const next = () => {
+    const candidate = locals.next().value;
+    if (candidate) {
+      prepare(candidate);
+      defer(() => { image.src = candidate.url; });
+    } else if (card.webPictures) {
+      image.addClass("hc-picture-pending");
+      defer(() => void nextWeb());
+    } else exhausted();
+  };
+
   image.addEventListener("error", next);
   image.addEventListener("load", () => {
     image.removeClass("hc-picture-pending");
@@ -117,8 +154,8 @@ function standIn(parent: HTMLElement, card: CardItem, cls: string): void {
 }
 
 function renderMedia(head: HTMLElement, card: CardItem, opts: CardOptions): void {
-  if (card.pictures.length) {
-    renderImage(head, card.pictures, "hc-thumb", opts, () => standIn(head, card, "hc-thumb is-tile"));
+  if (card.pictures.length || card.webPictures) {
+    renderImage(head, card, "hc-thumb", opts, () => standIn(head, card, "hc-thumb is-tile"));
   } else standIn(head, card, "hc-thumb is-tile");
 }
 
@@ -251,7 +288,8 @@ function drawCardFields(card: HTMLElement, copy: HTMLElement, fields: readonly C
 
 /** Poster can fall back to text. Cover keeps a stand-in only where there are multiple columns. */
 function renderCover(el: HTMLElement, card: CardItem, design: "cover" | "poster", opts: CardOptions): void {
-  if (design === "poster" && !card.pictures.length) return;
+  const hasPictures = card.pictures.length > 0 || Boolean(card.webPictures);
+  if (design === "poster" && !hasPictures) return;
   const cover = el.createDiv({ cls: "hc-cover" });
   el.addClass("has-cover");
   // A whole picture can use its known shape. Keep this ratio for the life
@@ -268,10 +306,10 @@ function renderCover(el: HTMLElement, card: CardItem, design: "cover" | "poster"
       return;
     }
     // An exhausted picture keeps its reserved frame in Staggered columns.
-    if (!opts.staggered || !card.pictures.length) cover.addClass("is-placeholder");
+    if (!opts.staggered || !hasPictures) cover.addClass("is-placeholder");
     standIn(cover, card, "hc-cover-stand-in");
   };
-  if (card.pictures.length) renderImage(cover, card.pictures, "", opts, missing);
+  if (hasPictures) renderImage(cover, card, "", opts, missing);
   else missing();
 }
 

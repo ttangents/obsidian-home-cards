@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import type { App, CachedMetadata, TFile } from "obsidian";
 import { test } from "vitest";
 import { buildCard, type CardContext } from "../src/compose/card";
-import { pictureCandidates, pictureStandIn } from "../src/compose/images";
+import { cardPictureSelection, pictureCandidates, pictureStandIn } from "../src/compose/images";
 import { defaultSettings } from "../src/settings/schema";
 
 type PictureNote = { path: string; frontmatter?: CachedMetadata["frontmatter"]; embeds?: string[] };
@@ -112,4 +112,72 @@ test("No picture never calls the resolver or presents a stand-in", async () => {
   assert.deepEqual(card.pictures, []);
   assert.equal(card.standIn, undefined);
   assert.equal(card.imageSlot, "none");
+});
+
+test("web pictures are opt-in and come after every vault picture", async () => {
+  const path = "Reading.md";
+  const v = vault([{
+    path,
+    frontmatter: { position: pos, cover: ["https://example.org/cover?size=large", "local.jpg"] },
+    embeds: ["![[other.jpg]]"],
+  }], ["local.jpg", "other.jpg"]);
+  for (const webImages of [false, true]) {
+    const result = cardPictureSelection(v.app, v.file(path), v.meta(path), "cover", { includeEmbeds: true, webImages });
+    assert.deepEqual(result.pictures.map(({ url }) => url), ["app://vault/local.jpg", "app://vault/other.jpg"]);
+    if (!webImages) {
+      assert.equal(result.webPictures, undefined);
+      continue;
+    }
+    assert.ok(result.webPictures);
+    const web = await result.webPictures().next();
+    assert.deepEqual(web.value, { url: "https://example.org/cover?size=large", whole: false, y: undefined });
+    assert.deepEqual(v.loaded, ["local.jpg", "other.jpg", "local.jpg", "other.jpg"]);
+  }
+});
+
+test("web fallbacks skip unsafe addresses and read note images only after the properties", async () => {
+  const path = "Reading.md";
+  const v = vault([{
+    path,
+    frontmatter: {
+      position: pos,
+      cover: ["http://example.org/clear.jpg", "//example.org/relative.jpg", "https://user:secret@example.org/auth.jpg",
+        "https://i.ytimg.com/vi/example/0.jpg", "![](<https://example.org/property.svg>)"],
+      banner_y: 26,
+    },
+  }], []);
+  const body = [
+    '[plain link](https://example.org/link.jpg)',
+    '%% ![](https://example.org/comment.jpg) %%',
+    '`![](https://example.org/example.jpg)`',
+    '![](https://example.org/small.jpg "title")',
+    '![cover|100](https://example.org/cover.jpg)',
+    '![sized|120](https://example.org/tiny.jpg)',
+    '![](https://example.org/property.svg)',
+  ].join("\n");
+  const cache = v.meta(path);
+  assert.ok(cache);
+  cache.sections = [{ type: "paragraph", position: {
+    start: pos.start,
+    end: { line: 6, col: 0, offset: body.length },
+  } }];
+  let reads = 0;
+  v.app.vault.cachedRead = async () => { reads++; return body; };
+  const result = cardPictureSelection(v.app, v.file(path), cache, "cover", { includeEmbeds: true, webImages: true });
+  assert.ok(result.webPictures);
+  const web = result.webPictures();
+  assert.equal(reads, 0);
+  assert.deepEqual((await web.next()).value, { url: "https://example.org/property.svg", whole: true, y: 26 });
+  assert.equal(reads, 0, "a valid property picture does not require opening the note");
+  assert.deepEqual((await web.next()).value, { url: "https://example.org/cover.jpg", whole: true, y: 26 });
+  assert.deepEqual((await web.next()).value, { url: "https://example.org/small.jpg", whole: false, y: 26 });
+  assert.equal((await web.next()).done, true);
+  assert.equal(reads, 1);
+
+  const propertiesOnly = cardPictureSelection(v.app, v.file(path), cache, "cover", { includeEmbeds: false, webImages: true });
+  assert.ok(propertiesOnly.webPictures);
+  const fromProperties = propertiesOnly.webPictures();
+  assert.equal((await fromProperties.next()).value?.url, "https://example.org/property.svg");
+  assert.equal((await fromProperties.next()).done, true);
+  assert.equal(reads, 1);
 });

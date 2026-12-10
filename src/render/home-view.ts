@@ -738,7 +738,10 @@ export class HomeView extends ItemView implements HoverParent {
       const els = appendCards(
         section.el,
         section.cards.slice(first, first + length),
-        { ...settings, pictureLoader: this.pictureLoader ?? undefined, pictureShapes: this.services.pictureShapes },
+        {
+          ...settings, pictureLoader: this.pictureLoader ?? undefined, pictureShapes: this.services.pictureShapes,
+          canLoadWebPictures: () => this.services.store.settings.webImages === true,
+        },
         this.actions,
         first,
         section.menuContext,

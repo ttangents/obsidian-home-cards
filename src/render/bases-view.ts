@@ -28,7 +28,7 @@ import {
 import { baseFields } from "../compose/base-fields";
 import { basesCardDesign, basesDesignMenu, basesFoldKey, toggleFold, viewOptions } from "../compose/bases-options";
 import { BatchLoader } from "../compose/batches";
-import { pictureCandidates } from "../compose/images";
+import { cardPictureSelection } from "../compose/images";
 import { buildCard, type CardContext, type CardItem } from "../compose/card";
 import type { PictureShapes } from "../compose/picture-shapes";
 import type { DekCache } from "../compose/dek-cache";
@@ -146,7 +146,9 @@ class HomeCardsBasesView extends BasesView {
       fields: [],
       design,
       image: cardImageOf(design),
-      pictures: (file, cache) => pictureCandidates(app, file, cache, pictures, design.picture === "automatic"),
+      pictures: (file, cache) => cardPictureSelection(app, file, cache, pictures, {
+        includeEmbeds: design.picture === "automatic", webImages: settings.webImages === true,
+      }),
       icons: await services.icons.for(settings),
     };
     // A newer render may have started while the icons loaded.
@@ -188,7 +190,10 @@ class HomeCardsBasesView extends BasesView {
       });
     });
     const pictureLoader = new PictureLoader(this.root);
-    const cardOptions = { ...settings, pictureLoader, pictureShapes: services.pictureShapes };
+    const cardOptions = {
+      ...settings, pictureLoader, pictureShapes: services.pictureShapes,
+      canLoadWebPictures: () => services.store.settings.webImages === true,
+    };
     // The cards each group drew last, for focus after Show more cards.
     const latest: HTMLElement[][] = groups.map(() => []);
     const loader = new BatchLoader(

@@ -1,10 +1,7 @@
 /**
- * Ordered vault pictures and the note metadata that controls their framing.
- *
- * Only images in the vault count. A property holding a web address is
- * passed over, because loading it would be a network request, and Home
- * Cards makes none in this mode. Only Obsidian resolves links and creates
- * resource URLs. Checking candidates reads metadata, never image bytes.
+ * Ordered card pictures and the note metadata that controls their framing.
+ * Vault sources are resolved first. Web sources are only prepared on opt-in
+ * and never load anything until a card actually needs the fallback.
  */
 
 import type { App, CachedMetadata, ReferenceCache, TFile } from "obsidian";
@@ -57,7 +54,7 @@ export function imageLinkFor(cache: CachedMetadata | null, properties: string, i
   return null;
 }
 
-/** One vault picture, in the order the card tries it. */
+/** One picture, in the order the card tries it. */
 export interface CardPicture {
   url: string;
   /** Vault path and modification stamp. Only local pictures have a cache key. */
@@ -90,10 +87,13 @@ function embedPicture(embed: ReferenceCache): NoteEmbed | null {
   const wiki = /^!\[\[([^\]]*)\]\]/.exec(original);
   const md = /^!\[([^\]]*)\]\(/.exec(original);
   const hints = wiki ? wiki[1].split("|").slice(1) : md ? md[1].split("|") : (embed.displayText ?? "").split("|");
+  return { link, ...embedHints(hints) };
+}
+
+function embedHints(hints: readonly string[]): Omit<NoteEmbed, "link"> {
   const labels = hints.map((hint) => hint.trim().toLowerCase());
   const sized = labels.find((hint) => /^\d+(?:x\d+)?$/.test(hint));
   return {
-    link,
     cover: labels.includes("cover"),
     small: sized !== undefined && Number.parseInt(sized, 10) <= SMALL_PICTURE_WIDTH,
   };
@@ -172,4 +172,90 @@ export function pictureCandidates(
   if (IMAGE_FILE.test(file.path)) add(file, position);
   else if (file.extension === "md") collect(file, cache, true);
   return pictures;
+}
+
+export interface CardPictureSelection {
+  pictures: readonly CardPicture[];
+  /** Only used after the vault pictures fail. Each step discovers one more URL. */
+  webPictures?: () => AsyncGenerator<CardPicture, void>;
+}
+
+interface PictureOptions {
+  includeEmbeds: boolean;
+  webImages: boolean;
+}
+
+/** The common picker for a Home section, a Bases view and the section preview. */
+export function cardPictureSelection(
+  app: App, file: TFile, cache: CachedMetadata | null, properties: string, options: PictureOptions
+): CardPictureSelection {
+  const pictures = pictureCandidates(app, file, cache, properties, options.includeEmbeds);
+  if (!options.webImages || file.extension !== "md" || app.vault.getAbstractFileByPath(file.path) !== file) return { pictures };
+  return { pictures, webPictures: () => webPictureCandidates(app, file, cache, properties, options.includeEmbeds) };
+}
+
+/** Media sites are not picture sources. No video links are turned into thumbnails. */
+const YOUTUBE_HOST = /(?:^|\.)(?:youtube\.com|youtu\.be|youtube-nocookie\.com|ytimg\.com)\.?$/i;
+
+function webPicture(link: string, y: number | undefined, small = false): CardPicture | null {
+  if (!/^https:\/\//i.test(link) || /[\s\\]/.test(link)) return null;
+  try {
+    const url = new URL(link);
+    if (url.protocol !== "https:" || url.username || url.password || YOUTUBE_HOST.test(url.hostname)) return null;
+    return { url: url.href, whole: small || /\.svg$/i.test(url.pathname), y };
+  } catch {
+    return null;
+  }
+}
+
+const MARKDOWN_IMAGE = /!\[([^\]\r\n]*)\]\((?:<([^\r\n<>]+)>|((?:[^\s()<>]|\([^\s()<>]*\))+))(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'))?[ \t]*\)/g;
+const MARKDOWN_PROPERTY = /^!?\[[^\]\r\n]*\]\(<?([^\s<>]+?)>?\)$/;
+const BODY_SECTIONS = new Set(["paragraph", "list", "blockquote", "callout", "table"]);
+const MARKDOWN_LITERALS = /<!--[\s\S]*?(?:-->|$)|%%[\s\S]*?(?:%%|$)|(`+)[^`\r\n]*\1|\\!/g;
+
+async function* webPictureCandidates(
+  app: App, file: TFile, cache: CachedMetadata | null, properties: string, includeEmbeds: boolean
+): AsyncGenerator<CardPicture, void> {
+  if (app.vault.getAbstractFileByPath(file.path) !== file) return;
+  const y = cropY(cache);
+  const seen = new Set<string>();
+  for (const key of splitList(properties)) {
+    for (const raw of asStringList(propertyValue(cache, key))) {
+      const text = raw.trim();
+      const picture = webPicture(MARKDOWN_PROPERTY.exec(text)?.[1] ?? text, y);
+      if (!picture || seen.has(picture.url)) continue;
+      seen.add(picture.url);
+      yield picture;
+    }
+  }
+
+  if (!includeEmbeds) return;
+  const sections = cache?.sections?.filter(({ type }) => BODY_SECTIONS.has(type));
+  if (!sections?.length || app.vault.getAbstractFileByPath(file.path) !== file) return;
+
+  // Obsidian does not always index external embeds as links. Read eligible
+  // Markdown sections only if the local and property pictures ran out.
+  let content: string;
+  try {
+    content = await app.vault.cachedRead(file);
+  } catch {
+    return;
+  }
+  if (app.vault.getAbstractFileByPath(file.path) !== file) return;
+  const covers: CardPicture[] = [];
+  const ordinary: CardPicture[] = [];
+  for (const { position } of sections) {
+    const body = content.slice(position.start.offset, position.end.offset).replace(MARKDOWN_LITERALS, " ");
+    for (const [, alt, angled, bare] of body.matchAll(MARKDOWN_IMAGE)) {
+      const { cover, small } = embedHints(alt.split("|"));
+      if (!cover && small) continue;
+      const picture = webPicture(angled ?? bare, y, small);
+      if (picture) (cover ? covers : ordinary).push(picture);
+    }
+  }
+  for (const picture of [...covers, ...ordinary]) {
+    if (seen.has(picture.url)) continue;
+    seen.add(picture.url);
+    yield picture;
+  }
 }

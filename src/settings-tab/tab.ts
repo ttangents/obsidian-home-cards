@@ -46,7 +46,7 @@ const COLLECTIONS = ["version", "sections", "pages", "marks", "customBackgrounds
 /** Settings a control binds to directly. */
 type ScalarKey = Exclude<keyof HomeCardsSettings, (typeof COLLECTIONS)[number]>;
 
-const DEFAULTS = defaultSettings();
+const DEFAULTS = { ...defaultSettings(), webImages: false };
 
 /** Dropdown keys, with the registry each value must belong to. */
 const CHOICES = {
@@ -113,7 +113,7 @@ export class HomeCardsSettingTab extends PluginSettingTab {
     if (key === DEFAULT_DESIGN) return cardDefaultsOf(s).design;
     if (key === DEFAULT_SUMMARY_LINES) return String(cardDefaultsOf(s).summaryLines);
     if (key === "defaultView") return s.defaultView === "list" || s.defaultView === "rows" ? "rows" : "grid";
-    return isScalarKey(key) ? s[key] : undefined;
+    return isScalarKey(key) ? s[key] ?? DEFAULTS[key] : undefined;
   }
 
   setControlValue(key: string, value: unknown): void {
@@ -129,7 +129,7 @@ export class HomeCardsSettingTab extends PluginSettingTab {
       if (typeof value !== "string" || !Object.prototype.hasOwnProperty.call(SUMMARY_LINES, value)) return;
       s.cardDefaults = { ...cardDefaultsOf(s), summaryLines: Number(value) };
     } else if (isScalarKey(key)) {
-      const next = coerce(key, value, s[key]);
+      const next = coerce(key, value, s[key] ?? DEFAULTS[key]);
       if (next === undefined) return;
       // `coerce` has checked the value's kind against the stored one.
       Object.assign(s, { [key]: next });
@@ -423,6 +423,11 @@ export class HomeCardsSettingTab extends PluginSettingTab {
           name: "Image properties",
           desc: "Properties that name a card's image, in order of preference, separated by commas.",
           control: { type: "text", key: "imageProperties", placeholder: "cover, image, banner" },
+        },
+        {
+          name: "Web images",
+          desc: "Load HTTPS images from notes when a vault image is unavailable. Image hosts receive these requests.",
+          control: { type: "toggle", key: "webImages" },
         },
       ],
     };

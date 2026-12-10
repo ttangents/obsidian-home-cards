@@ -53,14 +53,16 @@ You don't need any of these. Each one adds a little extra, and Home Cards works 
 
 ## Your privacy
 
-Home Cards works entirely on your device. It never connects to the internet, sends no data anywhere, shows no ads and needs no account, and it reads no files outside your vault. It reads your notes' properties and the first paragraph of each note it shows. Card images come from your vault only.
+Home Cards works on your device. It reads your notes' properties and opening paragraphs and shows no ads or telemetry. It needs no account and reads no files outside your vault.
+
+Card pictures come from your vault by default. If you turn on **Web images** under **Settings → Home Cards → Cards**, cards can also load HTTPS images from your notes' picture properties or Markdown image embeds. Vault images come first. When a card needs a web picture, Obsidian requests it from the image host without sending a referrer. The host receives the image URL and your IP address. Home Cards keeps no copy of the web picture or its dimensions.
 
 On each device, Home Cards keeps a short memory in Obsidian's local storage, outside your synced settings:
 
 - the last 100 notes you opened;
 - when you opened notes in the last 30 days (up to 500 visits), and how often you opened each of up to 2,000 notes. Home Cards uses this for Continue working, Related to recent work and Old friends, and it follows renames and forgets deleted notes;
 - which sections, and which groups in a base, you folded;
-- the proportions of recently displayed pictures, so their frames can be sized before loading;
+- the proportions of recently displayed vault pictures, so their frames can be sized before loading;
 - a private copy of the latest Home Cards settings used on the device, for recovery after an interrupted save or a conflicting settings delivery;
 - the newest release notes you have seen.
 

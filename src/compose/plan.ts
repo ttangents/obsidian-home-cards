@@ -150,6 +150,7 @@ function emptyPage(page: ResolvedPage, composed: ComposedPage, shown: number, fa
 /** What an empty section says when its source explains the emptiness better than "no matches". */
 const EMPTY_BY_KIND: Partial<Record<SectionKind, string>> = {
   continue: "Notes you open on this device appear here, grouped by work session.",
+  today: "No notes match Today yet.",
   related: "Notes linked to what you open appear here.",
 };
 

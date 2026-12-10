@@ -38,14 +38,15 @@ export function firstValue(value: unknown): string {
  */
 export function parseDateLike(raw: string): Date | null {
   const s = raw.trim();
-  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  if (dateOnly) {
-    const d = new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]));
-    return Number.isNaN(d.getTime()) ? null : d;
-  }
-  if (!/^\d{4}-\d{2}-\d{2}[T ]/.test(s)) return null;
-  const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? null : d;
+  const parts = /^(\d{4})-(\d{2})-(\d{2})(?=$|[T ])/.exec(s);
+  if (!parts) return null;
+  const [year, month, day] = parts.slice(1).map(Number);
+  const local = new Date(0);
+  local.setFullYear(year, month - 1, day);
+  local.setHours(0, 0, 0, 0);
+  if (local.getFullYear() !== year || local.getMonth() !== month - 1 || local.getDate() !== day) return null;
+  const date = s.length === 10 ? local : new Date(s);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 export function formatDate(d: Date): string {

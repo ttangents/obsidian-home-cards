@@ -33,6 +33,8 @@ import {
 } from "obsidian";
 import type { ActivityFacts } from "../compose/activity";
 import { composePage, type ComposedPage } from "../compose/compose";
+import { startOfDay } from "../compose/conditions";
+import { isVaultNote } from "../vault-note";
 import type { PictureShapes } from "../compose/picture-shapes";
 import type { DekCache } from "../compose/dek-cache";
 import { foldKey, pruneFolds } from "../compose/folds";
@@ -145,6 +147,7 @@ export class HomeView extends ItemView implements HoverParent {
   private readonly actions: CardActions;
   /** Invalidates composes that finish after a newer one or a close. */
   private generation = 0;
+  private todayDay: number | null = null;
   /** Which page this view shows; empty for the home page. */
   private ref: PageRef = {};
   /** The tab title and icon last handed to Obsidian; see syncTab. */
@@ -230,6 +233,9 @@ export class HomeView extends ItemView implements HoverParent {
     this.registerEvent(this.services.onRefresh(() => this.refreshWhenShown()));
     this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.catchUp()));
     this.registerEvent(this.app.workspace.on("layout-change", () => this.catchUp()));
+    this.registerEvent(this.app.workspace.on("file-open", (file) => {
+      if (this.todayDay !== null && isVaultNote(this.app, file)) this.refreshWhenShown();
+    }));
     // A folder page follows its folder, and a note's page its note.
     // Setting the state renames the tab.
     this.registerEvent(
@@ -249,6 +255,7 @@ export class HomeView extends ItemView implements HoverParent {
     // The picker closes on a press outside it or on Escape. Registered
     // once for the view's life; each handler is a no-op while it is shut.
     const doc = this.contentEl.ownerDocument;
+    if (doc.defaultView) this.registerDomEvent(doc.defaultView, "focus", () => this.catchUp());
     this.registerDomEvent(doc, "pointerdown", (evt) => {
       const target = evt.target as Node | null;
       if (!this.picker || !target) return;
@@ -280,6 +287,7 @@ export class HomeView extends ItemView implements HoverParent {
     this.closePicker();
     this.stopDrawing();
     this.generation++;
+    this.todayDay = null;
     this.noticeFor = "";
     this.counted = null;
     this.pageClasses = [];
@@ -298,9 +306,10 @@ export class HomeView extends ItemView implements HoverParent {
     else this.stale = true;
   }
 
-  /** Run a redraw that waited while the view was hidden, once it shows. */
+  /** Catch up on changes while hidden or a new day in a Today section. */
   private catchUp(): void {
-    if (this.stale && this.containerEl.isShown()) void this.refresh();
+    const newDay = this.todayDay !== null && this.todayDay !== startOfDay(new Date());
+    if ((this.stale || newDay) && this.containerEl.isShown()) void this.refresh();
   }
 
   /** Re-read settings and recompose. Safe to call at any time. */
@@ -608,16 +617,21 @@ export class HomeView extends ItemView implements HoverParent {
       folderExists: (path) => !!app.vault.getFolderByPath(path),
     });
     if (!page || gone) {
+      this.todayDay = null;
       this.counted = null;
       this.paintHeader(shell, page, null);
       this.showLine(shell, gone ?? "This page no longer exists.");
       return;
     }
 
+    const now = new Date();
+    this.todayDay = !page.note && page.sections.some((cfg) => cfg.enabled && cfg.kind === "today")
+      ? startOfDay(now) : null;
     const relate = services.relate.api;
     let composed: ComposedPage;
     try {
       composed = await composePage(app, settings, {
+        now,
         deks: (file) => services.dekCache.get(app, file, settings),
         opened: services.openHistory.list(),
         activity: services.activity,

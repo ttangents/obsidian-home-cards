@@ -116,7 +116,8 @@ function asNumber(value: unknown): number | null {
   return null;
 }
 
-function asDate(value: unknown): Date | null {
+/** Read dates in the shape Obsidian supplies for properties. */
+export function asDate(value: unknown): Date | null {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
   if (typeof value === "string") return parseDateLike(value);
   return null;
@@ -137,7 +138,7 @@ export function startOfDay(d: Date): number {
 }
 
 /** Midnight `days` local days after the start of `d`'s day; safe across clock changes. */
-function dayStart(d: Date, days: number): number {
+export function dayStart(d: Date, days: number): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime();
 }
 

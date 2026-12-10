@@ -37,6 +37,7 @@ export const SECTION_KINDS = [
   { id: "rediscover", label: "Rediscover" },
   { id: "pinned", label: "Pinned" },
   { id: "continue", label: "Continue working" },
+  { id: "today", label: "Today" },
   { id: "related", label: "Related to recent work" },
   { id: "relate", label: "Relate search", needs: "relate" },
   { id: "links-out", label: "Links in this note", generated: true },
@@ -44,7 +45,9 @@ export const SECTION_KINDS = [
   { id: "relationship", label: "Relationship", needs: "relate", generated: true },
   { id: "similar", label: "Similar in meaning", needs: "relate", generated: true },
 ] as const satisfies readonly (Choice & { needs?: "relate"; generated?: true })[];
-export type SectionKind = (typeof SECTION_KINDS)[number]["id"] | "today";
+export type SectionKind = (typeof SECTION_KINDS)[number]["id"];
+
+export const TODAY_DUE_PROPERTY = "due";
 
 /**
  * How a Rediscover section chooses among notes. Each is a plain rule over
@@ -692,8 +695,6 @@ export function newSectionId(): string {
 /** The heading a section shows when its title is blank. */
 export function autoTitle(cfg: SectionConfig): string {
   switch (cfg.kind) {
-    case "today":
-      return "Today";
     case "tag":
       return cfg.tag ? `#${cfg.tag.replace(/^#/, "")}` : labelOf(SECTION_KINDS, cfg.kind);
     case "property": {

@@ -36,6 +36,7 @@ import {
   REDISCOVER_STRATEGIES,
   LIMITS,
   SECTION_KINDS,
+  TODAY_DUE_PROPERTY,
   sectionTitle,
   type SectionCardDesign,
   type SectionConfig,
@@ -50,6 +51,7 @@ import { addChoices, cssClassSetting } from "./widgets";
 const SOURCE_NOTES: Partial<Record<SectionKind, string>> = {
   pinned: "Notes you pin from a card's menu, the latest pin first. A Pinned section always leads the page, and it stays hidden while you have no pins.",
   continue: "Your latest work session on this device, then notes edited during it, then the session before.",
+  today: "Due notes, Continue working, notes created since yesterday, and one Rediscover pick.",
   related: "Notes linked to what you opened most recently, or sharing links or tags with it.",
   "recent-opened": "Notes opened on this device, the latest first.",
   relate: "Notes from a search in the Relate plugin, which reads relationships, chains of links and dates. Each card says why it matches.",
@@ -62,7 +64,7 @@ const LAYOUT_DESCRIPTIONS: Record<SectionCardDesign["layout"], string> = {
 };
 
 /** Free-text section fields bound by the same kind of row. */
-type TextKey = "propertyValue" | "tag" | "filterTags" | "filterProps" | "filterFolders" | "query";
+type TextKey = "todayDateProperty" | "propertyValue" | "tag" | "filterTags" | "filterProps" | "filterFolders" | "query";
 
 /** What the section and page editors use from the rest of the plugin; main.ts supplies it. */
 export interface EditorContext {
@@ -138,7 +140,7 @@ export class SectionModal extends Modal {
       row(name, desc).addText((t) =>
         t
           .setPlaceholder(placeholder)
-          .setValue(cfg[key])
+          .setValue(cfg[key] ?? "")
           .onChange((v) => {
             cfg[key] = v;
             touch();
@@ -162,7 +164,7 @@ export class SectionModal extends Modal {
       list.filter((k) => (relate || k.id === current || !needsRelate(k)));
     const kinds = offered(SECTION_KINDS, cfg.kind).filter((k) => k.id === cfg.kind || !isGenerated(k.id));
     row("Source", SOURCE_NOTES[cfg.kind] ?? "").addDropdown((d) =>
-      addChoices(cfg.kind === "today" ? d.addOption("today", "Today") : d, kinds)
+      addChoices(d, kinds)
         .setValue(cfg.kind)
         .onChange((v) => {
           if (!isChoice(SECTION_KINDS, v)) return;
@@ -181,6 +183,10 @@ export class SectionModal extends Modal {
           touch();
         })
     );
+
+    if (cfg.kind === "today") {
+      text("Due date property", "Looks for dates due today or earlier. Leave blank to use due.", TODAY_DUE_PROPERTY, "todayDateProperty");
+    }
 
     if (cfg.kind === "rediscover") {
       const strategy = REDISCOVER_STRATEGIES.find((st) => st.id === cfg.strategy);

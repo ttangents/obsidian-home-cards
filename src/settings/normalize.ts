@@ -42,6 +42,7 @@ import {
   SECTION_KINDS,
   SECTION_LAYOUTS,
   SETTINGS_VERSION,
+  TODAY_DUE_PROPERTY,
   SURFACES,
   VIEW_MODES,
   type CardDefaults,
@@ -250,7 +251,7 @@ function normalizeSection(e: Raw, index: number): SectionConfig[] {
   const cfg: SectionConfig = {
     id: str(e.id, "") || `s${index}-${newSectionId()}`,
     title: legacyUnresolved || LEGACY_TITLES.has(title.trim()) ? "" : title,
-    kind: legacyUnresolved ? "most-linked" : choice(SECTION_KINDS, e.kind, "recent-modified"),
+    kind: legacyUnresolved ? "most-linked" : choice(SECTION_KINDS, e.kind === "today" ? undefined : e.kind, "recent-modified"),
     count: int(e.count, BLANK_SECTION.count, LIMITS.count),
     enabled: e.enabled !== false,
     propertyKey: str(e.propertyKey, ""),
@@ -496,7 +497,7 @@ export function normalizeSettingsV4(stored: unknown): HomeCardsSettingsV4 {
       ...section,
       kind: isV4 && entry.kind === "today" ? "today" : section.kind,
       card: normalizeSectionCardDesign(isV4 ? entry.card : undefined, fallback),
-      todayDateProperty: isV4 ? str(entry.todayDateProperty, "due").trim() || "due" : "due",
+      todayDateProperty: (isV4 ? str(entry.todayDateProperty, "").trim() : "") || TODAY_DUE_PROPERTY,
     };
   });
   const defaultView = isV4

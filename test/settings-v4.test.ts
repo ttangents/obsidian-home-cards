@@ -76,10 +76,10 @@ test("fresh settings use Automatic pictures and carry the extra property without
 });
 
 
-test("a stored Today section stays inactive while Continue working shows the same activity", async () => {
+test("a stored Today section uses its saved source and date property", async () => {
   const now = new Date(2026, 11, 9);
   const path = "Recently opened.md";
-  const vault = fakeVault([{ path }]);
+  const vault = fakeVault([{ path, fm: { deadline: "2026-12-09" } }]);
   const settings = normalizeSettingsV4({ version: 4, dedupe: false, sections: [
     { id: "today", kind: "today", todayDateProperty: "deadline" },
     { id: "working", kind: "continue" },
@@ -88,7 +88,7 @@ test("a stored Today section stays inactive while Continue working shows the sam
     now,
     activity: { events: () => [{ path, at: now.getTime() - 60_000 }], visits: () => new Map() },
   });
-  assert.deepEqual(page.sections[0].cards, []);
+  assert.deepEqual(page.sections[0].cards.map((card) => [card.file.path, card.reason]), [[path, "Due today"]]);
   assert.deepEqual(page.sections[1].cards.map((card) => card.file.path), [path]);
   assert.equal(settings.sections[0].kind, "today");
   assert.equal(settings.sections[0].todayDateProperty, "deadline");

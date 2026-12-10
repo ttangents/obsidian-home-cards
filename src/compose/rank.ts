@@ -9,6 +9,7 @@ import { emptyMarks, type HomeCardsSettings, type NoteMarks, type SectionConfig 
 import { compileConditions } from "./conditions";
 import { continueWorking } from "./continue";
 import { rediscover } from "./rediscover";
+import { rankToday } from "./today";
 import { relatedToRecent } from "./related";
 import { isSnoozed } from "./marks";
 import { compileScope, tagsOf } from "./scope";
@@ -141,7 +142,7 @@ export function rankSection(
     case "rediscover":
       return rediscover(vault, pool, cfg, settings);
     case "today":
-      return [];
+      return rankToday(vault, pool, cfg, settings);
     case "continue":
       return continueWorking(vault, pool);
     case "related":

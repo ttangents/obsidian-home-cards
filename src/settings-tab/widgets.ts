@@ -25,7 +25,7 @@ export function addChoices(dropdown: DropdownComponent, registry: readonly Choic
 /** The second line of a section's row: its source, its first condition and card count. */
 export function sectionSummary(cfg: SectionConfig): string {
   const cards = `${cfg.count} ${cfg.count === 1 ? "card" : "cards"}`;
-  const source = cfg.kind === "today" ? "Today" : labelOf(SECTION_KINDS, cfg.kind);
+  const source = labelOf(SECTION_KINDS, cfg.kind);
   const bits = cfg.title.trim() && source !== sectionTitle(cfg) ? [source] : [];
   const conditions = cfg.conditions.filter((c) => c.property.trim());
   if (conditions.length) {

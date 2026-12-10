@@ -46,7 +46,7 @@ const COLLECTIONS = ["version", "sections", "pages", "marks", "customBackgrounds
 /** Settings a control binds to directly. */
 type ScalarKey = Exclude<keyof HomeCardsSettings, (typeof COLLECTIONS)[number]>;
 
-const DEFAULTS = { ...defaultSettings(), webImages: false };
+const DEFAULTS = defaultSettings();
 
 /** Dropdown keys, with the registry each value must belong to. */
 const CHOICES = {
@@ -113,7 +113,8 @@ export class HomeCardsSettingTab extends PluginSettingTab {
     if (key === DEFAULT_DESIGN) return cardDefaultsOf(s).design;
     if (key === DEFAULT_SUMMARY_LINES) return String(cardDefaultsOf(s).summaryLines);
     if (key === "defaultView") return s.defaultView === "list" || s.defaultView === "rows" ? "rows" : "grid";
-    return isScalarKey(key) ? s[key] ?? DEFAULTS[key] : undefined;
+    if (key === "webImages") return s.webImages === true;
+    return isScalarKey(key) ? s[key] : undefined;
   }
 
   setControlValue(key: string, value: unknown): void {
@@ -128,8 +129,11 @@ export class HomeCardsSettingTab extends PluginSettingTab {
     } else if (key === DEFAULT_SUMMARY_LINES) {
       if (typeof value !== "string" || !Object.prototype.hasOwnProperty.call(SUMMARY_LINES, value)) return;
       s.cardDefaults = { ...cardDefaultsOf(s), summaryLines: Number(value) };
+    } else if (key === "webImages") {
+      if (typeof value !== "boolean") return;
+      s.webImages = value;
     } else if (isScalarKey(key)) {
-      const next = coerce(key, value, s[key] ?? DEFAULTS[key]);
+      const next = coerce(key, value, s[key]);
       if (next === undefined) return;
       // `coerce` has checked the value's kind against the stored one.
       Object.assign(s, { [key]: next });

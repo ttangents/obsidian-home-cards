@@ -17,11 +17,11 @@ export class PictureLoader {
     }, pane);
   }
 
-  /** Set the source only when this drawn image approaches the scroll pane. */
-  defer(image: HTMLImageElement, start: () => void): void {
+  /** Continue picture work only when its target approaches the scroll pane. */
+  defer(target: HTMLElement, start: () => void): void {
     if (this.stopped) return;
-    this.waiting.set(image, start);
-    this.near.observe(image);
+    this.waiting.set(target, start);
+    this.near.observe(target);
   }
 
   /** Cancel every picture that has yet to start in this render. */

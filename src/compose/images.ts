@@ -57,6 +57,7 @@ export function imageLinkFor(cache: CachedMetadata | null, properties: string, i
 /** One picture, in the order the card tries it. */
 export interface CardPicture {
   url: string;
+  web?: true;
   /** Vault path and modification stamp. Only local pictures have a cache key. */
   cacheKey?: string;
   /** SVG or authored small picture: keep all of it in the frame. */
@@ -176,8 +177,8 @@ export function pictureCandidates(
 
 export interface CardPictureSelection {
   pictures: readonly CardPicture[];
-  /** Only used after the vault pictures fail. Each step discovers one more URL. */
-  webPictures?: () => AsyncGenerator<CardPicture, void>;
+  /** Read the note only if no earlier candidate loads. */
+  readWebEmbeds?: () => Promise<readonly CardPicture[]>;
 }
 
 interface PictureOptions {
@@ -191,7 +192,21 @@ export function cardPictureSelection(
 ): CardPictureSelection {
   const pictures = pictureCandidates(app, file, cache, properties, options.includeEmbeds);
   if (!options.webImages || file.extension !== "md" || app.vault.getAbstractFileByPath(file.path) !== file) return { pictures };
-  return { pictures, webPictures: () => webPictureCandidates(app, file, cache, properties, options.includeEmbeds) };
+  const y = cropY(cache);
+  const seen = new Set<string>();
+  for (const key of splitList(properties)) {
+    for (const raw of asStringList(propertyValue(cache, key))) {
+      const text = raw.trim();
+      const picture = webPicture(MARKDOWN_PROPERTY.exec(text)?.[1] ?? text, y);
+      if (!picture || seen.has(picture.url)) continue;
+      seen.add(picture.url);
+      pictures.push(picture);
+    }
+  }
+
+  const sections = options.includeEmbeds && cache?.sections?.filter(({ type }) => BODY_SECTIONS.has(type));
+  if (!sections || !sections.length) return { pictures };
+  return { pictures, readWebEmbeds: () => webEmbedCandidates(app, file, sections, seen, y) };
 }
 
 /** Media sites are not picture sources. No video links are turned into thumbnails. */
@@ -202,7 +217,7 @@ function webPicture(link: string, y: number | undefined, small = false): CardPic
   try {
     const url = new URL(link);
     if (url.protocol !== "https:" || url.username || url.password || YOUTUBE_HOST.test(url.hostname)) return null;
-    return { url: url.href, whole: small || /\.svg$/i.test(url.pathname), y };
+    return { url: url.href, web: true, whole: small || /\.svg$/i.test(url.pathname), y };
   } catch {
     return null;
   }
@@ -213,35 +228,20 @@ const MARKDOWN_PROPERTY = /^!?\[[^\]\r\n]*\]\(<?([^\s<>]+?)>?\)$/;
 const BODY_SECTIONS = new Set(["paragraph", "list", "blockquote", "callout", "table"]);
 const MARKDOWN_LITERALS = /<!--[\s\S]*?(?:-->|$)|%%[\s\S]*?(?:%%|$)|(`+)[^`\r\n]*\1|\\!/g;
 
-async function* webPictureCandidates(
-  app: App, file: TFile, cache: CachedMetadata | null, properties: string, includeEmbeds: boolean
-): AsyncGenerator<CardPicture, void> {
-  if (app.vault.getAbstractFileByPath(file.path) !== file) return;
-  const y = cropY(cache);
-  const seen = new Set<string>();
-  for (const key of splitList(properties)) {
-    for (const raw of asStringList(propertyValue(cache, key))) {
-      const text = raw.trim();
-      const picture = webPicture(MARKDOWN_PROPERTY.exec(text)?.[1] ?? text, y);
-      if (!picture || seen.has(picture.url)) continue;
-      seen.add(picture.url);
-      yield picture;
-    }
-  }
-
-  if (!includeEmbeds) return;
-  const sections = cache?.sections?.filter(({ type }) => BODY_SECTIONS.has(type));
-  if (!sections?.length || app.vault.getAbstractFileByPath(file.path) !== file) return;
-
+async function webEmbedCandidates(
+  app: App, file: TFile, sections: NonNullable<CachedMetadata["sections"]>,
+  properties: ReadonlySet<string>, y: number | undefined
+): Promise<CardPicture[]> {
+  if (app.vault.getAbstractFileByPath(file.path) !== file) return [];
   // Obsidian does not always index external embeds as links. Read eligible
   // Markdown sections only if the local and property pictures ran out.
   let content: string;
   try {
     content = await app.vault.cachedRead(file);
   } catch {
-    return;
+    return [];
   }
-  if (app.vault.getAbstractFileByPath(file.path) !== file) return;
+  if (app.vault.getAbstractFileByPath(file.path) !== file) return [];
   const covers: CardPicture[] = [];
   const ordinary: CardPicture[] = [];
   for (const { position } of sections) {
@@ -253,9 +253,10 @@ async function* webPictureCandidates(
       if (picture) (cover ? covers : ordinary).push(picture);
     }
   }
-  for (const picture of [...covers, ...ordinary]) {
-    if (seen.has(picture.url)) continue;
-    seen.add(picture.url);
-    yield picture;
-  }
+  const seen = new Set(properties);
+  return [...covers, ...ordinary].filter(({ url }) => {
+    if (seen.has(url)) return false;
+    seen.add(url);
+    return true;
+  });
 }

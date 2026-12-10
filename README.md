@@ -55,7 +55,7 @@ You don't need any of these. Each one adds a little extra, and Home Cards works 
 
 Home Cards works on your device. It reads your notes' properties and opening paragraphs and shows no ads or telemetry. It needs no account and reads no files outside your vault.
 
-Card pictures come from your vault by default. If you turn on **Web images** under **Settings → Home Cards → Cards**, cards can also load HTTPS images from your notes' picture properties or Markdown image embeds. Vault images come first. When a card needs a web picture, Obsidian requests it from the image host without sending a referrer. The host receives the image URL and your IP address. Home Cards keeps no copy of the web picture or its dimensions.
+Card pictures come from your vault by default. If you turn on **Web images** under **Settings → Home Cards → Cards**, cards can also load HTTPS images from your notes' picture properties or Markdown image embeds. Vault images come first. If a card's earlier pictures fail, Home Cards can read the note body to find a Markdown image. When a card needs a web picture, Obsidian requests it from the image host without sending a referrer. The host receives the image URL and your IP address. Home Cards keeps no copy of the web picture or its dimensions.
 
 On each device, Home Cards keeps a short memory in Obsidian's local storage, outside your synced settings:
 

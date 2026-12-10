@@ -38,7 +38,7 @@ export interface CardItem extends CardPictureSelection {
    * a Bases view's chosen properties (see base-fields.ts). Empty elsewhere.
    */
   fields: readonly CardField[];
-  /** Resource URL of the card's image; null when it shows none. */
+  /** First picture known when the card is composed, before any deferred embeds. */
   image: string | null;
   standIn?: PictureStandIn;
   imageMode: CardImage;
@@ -143,7 +143,7 @@ export async function buildCard(ctx: CardContext, file: TFile, lead?: string): P
     fields,
     image,
     pictures,
-    webPictures: selection?.webPictures,
+    readWebEmbeds: selection?.readWebEmbeds,
     standIn: pictureSlot ? pictureStandIn(cache) : undefined,
     imageMode: image ? ctx.image : "none",
     imageSlot: pictureSlot ? ctx.image : "none",

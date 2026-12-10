@@ -69,79 +69,91 @@ export function paneFor(evt: MouseEvent | KeyboardEvent): PaneType | false {
   return where === true ? "tab" : where;
 }
 
-/** Keep one image element while trying the vault sources, then the opted-in web sources. */
+/** Try the known pictures before reading the note for an optional web embed. */
 function renderImage(
-  parent: HTMLElement, card: CardItem, cls: string, opts: CardOptions, onExhausted: () => void
+  anchor: HTMLElement, card: CardItem, opts: CardOptions, mount: () => HTMLImageElement, onExhausted: () => void
 ): void {
+  if (!card.pictures.length && !card.readWebEmbeds) return;
   const loader = opts.pictureLoader;
-  const image = parent.createEl("img", {
-    cls, attr: { alt: "", loading: loader ? "eager" : "lazy", decoding: "async", draggable: "false" },
-  });
-  const locals = card.pictures[Symbol.iterator]();
-  let web: AsyncGenerator<CardPicture, void> | undefined;
-  let current: CardPicture | undefined;
+  let pictures = card.pictures.values();
+  let read = card.readWebEmbeds;
+  let image: HTMLImageElement | undefined;
+  const canLoadWeb = () => opts.canLoadWebPictures?.() === true;
+  const defer = (target: HTMLElement, request: () => void) => {
+    if (loader) loader.defer(target, request);
+    else request();
+  };
   const exhausted = () => {
+    if (!image) return;
     image.remove();
     onExhausted();
   };
-  const defer = (request: () => void) => {
-    if (loader) loader.defer(image, request);
-    else request();
-  };
-  const prepare = (candidate: CardPicture) => {
-    current = candidate;
-    image.toggleClass("is-whole-picture", candidate.whole);
-    image.addClass("hc-picture-pending");
-    if (candidate.y === undefined) image.style.removeProperty("--_hc-picture-position");
-    else image.style.setProperty("--_hc-picture-position", `center ${candidate.y}%`);
-  };
-  const nextWeb = async () => {
-    if (!image.isConnected) return;
-    if (!card.webPictures || !opts.canLoadWebPictures?.()) {
-      exhausted();
+  const start = (candidate: CardPicture) => {
+    if (candidate.web && !canLoadWeb()) {
+      if (image) exhausted();
+      else onExhausted();
       return;
     }
-
-    web ??= card.webPictures();
-    const candidate = (await web.next().catch(() => undefined))?.value;
-    if (!image.isConnected) return;
-    if (!candidate || !opts.canLoadWebPictures?.()) {
-      exhausted();
-      return;
-    }
-    prepare(candidate);
-    defer(() => {
-      if (!image.isConnected) return;
-      if (!opts.canLoadWebPictures?.()) {
-        exhausted();
-        return;
+    const target = image ??= mount();
+    target.toggleClass("is-whole-picture", candidate.whole);
+    target.addClass("hc-picture-pending");
+    if (candidate.y === undefined) target.style.removeProperty("--_hc-picture-position");
+    else target.style.setProperty("--_hc-picture-position", "center " + candidate.y + "%");
+    target.onload = () => {
+      target.removeClass("hc-picture-pending");
+      target.toggleClass("is-whole-picture", candidate.whole || (target.naturalWidth > 0 && target.naturalWidth <= SMALL_PICTURE_WIDTH));
+      if (target.isConnected) opts.pictureShapes?.remember(candidate.cacheKey, target.naturalWidth, target.naturalHeight);
+    };
+    target.onerror = next;
+    defer(target, () => {
+      if (candidate.web) {
+        if (!target.isConnected || !canLoadWeb()) {
+          exhausted();
+          return;
+        }
+        target.referrerPolicy = "no-referrer";
       }
-      image.referrerPolicy = "no-referrer";
-      image.src = candidate.url;
+      target.src = candidate.url;
     });
   };
   const next = () => {
-    const candidate = locals.next().value;
+    const candidate = pictures.next().value;
     if (candidate) {
-      prepare(candidate);
-      defer(() => { image.src = candidate.url; });
-    } else if (card.webPictures) {
-      image.addClass("hc-picture-pending");
-      defer(() => void nextWeb());
-    } else exhausted();
+      start(candidate);
+      return;
+    }
+    const readEmbeds = read;
+    read = undefined;
+    if (!readEmbeds || !canLoadWeb()) {
+      exhausted();
+      return;
+    }
+    defer(anchor, () => {
+      if (!anchor.isConnected || !canLoadWeb()) {
+        exhausted();
+        return;
+      }
+      void readEmbeds().then((embeds) => {
+        if (!anchor.isConnected || !canLoadWeb()) {
+          exhausted();
+          return;
+        }
+        pictures = embeds.values();
+        next();
+      }, exhausted);
+    });
   };
-
-  image.addEventListener("error", next);
-  image.addEventListener("load", () => {
-    image.removeClass("hc-picture-pending");
-    image.toggleClass("is-whole-picture", current?.whole || (image.naturalWidth > 0 && image.naturalWidth <= SMALL_PICTURE_WIDTH));
-    if (image.isConnected) opts.pictureShapes?.remember(current?.cacheKey, image.naturalWidth, image.naturalHeight);
-  });
   next();
 }
 
+function pictureImage(parent: HTMLElement, cls: string, opts: CardOptions): HTMLImageElement {
+  return parent.createEl("img", {
+    cls, attr: { alt: "", loading: opts.pictureLoader ? "eager" : "lazy", decoding: "async", draggable: "false" },
+  });
+}
+
 /** The note's icon or initial, with its optional tint. */
-function standIn(parent: HTMLElement, card: CardItem, cls: string): void {
+function standIn(parent: HTMLElement, card: CardItem, cls: string): HTMLElement {
   const tile = parent.createSpan({ cls, attr: { "aria-hidden": "true" } });
   const icon = card.standIn?.icon || card.icon;
   if (icon) setIcon(tile, icon);
@@ -151,12 +163,16 @@ function standIn(parent: HTMLElement, card: CardItem, cls: string): void {
   }
   const color = card.standIn?.color;
   if (color && CSS.supports("color", color)) tile.style.setProperty("--_hc-picture-tint", color);
+  return tile;
 }
 
 function renderMedia(head: HTMLElement, card: CardItem, opts: CardOptions): void {
-  if (card.pictures.length || card.webPictures) {
-    renderImage(head, card, "hc-thumb", opts, () => standIn(head, card, "hc-thumb is-tile"));
-  } else standIn(head, card, "hc-thumb is-tile");
+  const showTile = () => standIn(head, card, "hc-thumb is-tile");
+  const tile = card.pictures.length ? undefined : showTile();
+  renderImage(head, card, opts, () => {
+    tile?.remove();
+    return pictureImage(head, "hc-thumb", opts);
+  }, showTile);
 }
 
 function renderGlyph(head: HTMLElement, card: CardItem): HTMLElement {
@@ -286,31 +302,39 @@ function drawCardFields(card: HTMLElement, copy: HTMLElement, fields: readonly C
   return true;
 }
 
-/** Poster can fall back to text. Cover keeps a stand-in only where there are multiple columns. */
+/** A deferred embed gets a frame when its address is known, before it loads. */
 function renderCover(el: HTMLElement, card: CardItem, design: "cover" | "poster", opts: CardOptions): void {
-  const hasPictures = card.pictures.length > 0 || Boolean(card.webPictures);
-  if (design === "poster" && !hasPictures) return;
-  const cover = el.createDiv({ cls: "hc-cover" });
-  el.addClass("has-cover");
-  // A whole picture can use its known shape. Keep this ratio for the life
-  // of the card, including the first load and any fallback.
-  if (opts.staggered || card.design?.pictureFit === "whole") {
-    const ratio = opts.pictureShapes?.get(card.pictures[0]?.cacheKey);
-    const property = opts.staggered ? "--_hc-staggered-picture-ratio" : "--_hc-cover-ratio";
-    if (ratio !== undefined) el.style.setProperty(property, String(ratio));
-  }
+  let cover: HTMLElement | undefined;
+  let tile: HTMLElement | undefined;
+  let started = false;
+  const frame = () => {
+    el.addClass("has-cover");
+    return cover ??= el.createDiv({ cls: "hc-cover" });
+  };
   const missing = () => {
     if (design === "poster" && !opts.staggered) {
-      cover.remove();
+      cover?.remove();
       el.removeClass("has-cover");
       return;
     }
-    // An exhausted picture keeps its reserved frame in Staggered columns.
-    if (!opts.staggered || !hasPictures) cover.addClass("is-placeholder");
-    standIn(cover, card, "hc-cover-stand-in");
+    const target = frame();
+    if (!opts.staggered || !started) target.addClass("is-placeholder");
+    tile = standIn(target, card, "hc-cover-stand-in");
   };
-  if (hasPictures) renderImage(cover, card, "", opts, missing);
-  else missing();
+
+  if (!card.pictures.length && design === "cover") missing();
+  renderImage(el, card, opts, () => {
+    const target = frame();
+    tile?.remove();
+    target.removeClass("is-placeholder");
+    started = true;
+    if (opts.staggered || card.design?.pictureFit === "whole") {
+      const ratio = opts.pictureShapes?.get(card.pictures[0]?.cacheKey);
+      const property = opts.staggered ? "--_hc-staggered-picture-ratio" : "--_hc-cover-ratio";
+      if (ratio !== undefined) el.style.setProperty(property, String(ratio));
+    }
+    return pictureImage(target, "", opts);
+  }, missing);
 }
 
 function renderCard(

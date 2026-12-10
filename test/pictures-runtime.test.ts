@@ -114,27 +114,29 @@ test("No picture never calls the resolver or presents a stand-in", async () => {
   assert.equal(card.imageSlot, "none");
 });
 
-test("web pictures are opt-in and come after every vault picture", async () => {
+test("web pictures are opt-in, follow all vault pictures, and count as pictures in the card model", async () => {
   const path = "Reading.md";
-  const v = vault([{
-    path,
-    frontmatter: { position: pos, cover: ["https://example.org/cover?size=large", "local.jpg"] },
-    embeds: ["![[other.jpg]]"],
-  }], ["local.jpg", "other.jpg"]);
-  for (const webImages of [false, true]) {
-    const result = cardPictureSelection(v.app, v.file(path), v.meta(path), "cover", { includeEmbeds: true, webImages });
-    assert.deepEqual(result.pictures.map(({ url }) => url), ["app://vault/local.jpg", "app://vault/other.jpg"]);
-    if (!webImages) {
-      assert.equal(result.webPictures, undefined);
-      continue;
-    }
-    assert.ok(result.webPictures);
-    const web = await result.webPictures().next();
-    assert.deepEqual(web.value, { url: "https://example.org/cover?size=large", whole: false, y: undefined });
-    assert.deepEqual(v.loaded, ["local.jpg", "other.jpg", "local.jpg", "other.jpg"]);
-  }
-});
+  const remote = "Remote.md";
+  const url = "https://example.org/cover?size=large";
+  const v = vault([
+    { path, frontmatter: { position: pos, cover: [url, "local.jpg"] }, embeds: ["![[other.jpg]]"] },
+    { path: remote, frontmatter: { position: pos, cover: url } },
+  ], ["local.jpg", "other.jpg"]);
+  const off = cardPictureSelection(v.app, v.file(path), v.meta(path), "cover", { includeEmbeds: true, webImages: false });
+  assert.deepEqual(off.pictures.map(({ url }) => url), ["app://vault/local.jpg", "app://vault/other.jpg"]);
+  assert.equal(off.readWebEmbeds, undefined);
 
+  const on = cardPictureSelection(v.app, v.file(path), v.meta(path), "cover", { includeEmbeds: true, webImages: true });
+  assert.deepEqual(on.pictures.map(({ url }) => url), ["app://vault/local.jpg", "app://vault/other.jpg", url]);
+  assert.deepEqual(on.pictures[2], { url, web: true, whole: false, y: undefined });
+  const card = await buildCard({
+    settings: defaultSettings(), cacheOf: () => v.meta(remote), now: new Date(), metaKey: "date",
+    image: "cover", icons: new Map(), fields: [],
+    pictures: (file, cache) => cardPictureSelection(v.app, file, cache, "cover", { includeEmbeds: true, webImages: true }),
+  }, v.file(remote));
+  assert.equal(card.imageMode, "cover");
+  assert.equal(card.image, url);
+});
 test("web fallbacks skip unsafe addresses and read note images only after the properties", async () => {
   const path = "Reading.md";
   const v = vault([{
@@ -164,20 +166,17 @@ test("web fallbacks skip unsafe addresses and read note images only after the pr
   let reads = 0;
   v.app.vault.cachedRead = async () => { reads++; return body; };
   const result = cardPictureSelection(v.app, v.file(path), cache, "cover", { includeEmbeds: true, webImages: true });
-  assert.ok(result.webPictures);
-  const web = result.webPictures();
-  assert.equal(reads, 0);
-  assert.deepEqual((await web.next()).value, { url: "https://example.org/property.svg", whole: true, y: 26 });
+  assert.deepEqual(result.pictures, [{ url: "https://example.org/property.svg", web: true, whole: true, y: 26 }]);
   assert.equal(reads, 0, "a valid property picture does not require opening the note");
-  assert.deepEqual((await web.next()).value, { url: "https://example.org/cover.jpg", whole: true, y: 26 });
-  assert.deepEqual((await web.next()).value, { url: "https://example.org/small.jpg", whole: false, y: 26 });
-  assert.equal((await web.next()).done, true);
+  assert.ok(result.readWebEmbeds);
+  assert.deepEqual(await result.readWebEmbeds(), [
+    { url: "https://example.org/cover.jpg", web: true, whole: true, y: 26 },
+    { url: "https://example.org/small.jpg", web: true, whole: false, y: 26 },
+  ]);
   assert.equal(reads, 1);
 
   const propertiesOnly = cardPictureSelection(v.app, v.file(path), cache, "cover", { includeEmbeds: false, webImages: true });
-  assert.ok(propertiesOnly.webPictures);
-  const fromProperties = propertiesOnly.webPictures();
-  assert.equal((await fromProperties.next()).value?.url, "https://example.org/property.svg");
-  assert.equal((await fromProperties.next()).done, true);
+  assert.deepEqual(propertiesOnly.pictures, result.pictures);
+  assert.equal(propertiesOnly.readWebEmbeds, undefined);
   assert.equal(reads, 1);
 });

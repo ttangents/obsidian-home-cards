@@ -70,11 +70,12 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: "1.40.0",
     date: "2026-12-09",
-    headline: "Give each section or Bases view its own card design.",
+    headline: "Give each section or Bases view its own card design and layout.",
     announce: true,
     new: [
       "Choose Summary, Cover, Poster or Row in a section’s editor or the options for a Home cards view in Bases. The section editor shows a live preview, and Details lets you choose the picture, properties and summary.",
       "Set the starting design and summary length for new sections under Settings → Home Cards → Cards → Default card design.",
+      "Use Staggered columns for Cover and Poster in sections and Bases. Use Shelf for a sideways-scrolling row of Summary or Cover cards. New Continue working sections start with Summary and Shelf.",
       "Turn on Web images under Settings → Home Cards → Cards to show HTTPS covers when a vault image is unavailable. The setting starts off. A broken link falls back to the next picture or the usual stand-in.",
     ],
     improved: [

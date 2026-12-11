@@ -55,7 +55,9 @@ Open **Details** to choose a picture source and fit, a property to show under th
 
 **Automatic** looks for a vault image in the configured properties, in order (`cover`, `image`, `banner` by default). It can follow a link to one note to find its picture. If the properties supply none, it looks for a note embed marked `cover`, then the first eligible embed. An embed with an explicit width of 120 pixels or less is eligible when marked `cover`. **Properties only** stops after the properties, and **No picture** hides the picture area. A missing picture can use the note's icon or initial.
 
-The page header switches between **Overview**, which uses each section's design, and **List**, which shows every section as rows. In a base, select **Home cards** and choose a design from the view settings. The base's **Properties** menu controls which values appear.
+In the section editor, choose a **Layout** from the options for that design. **Grid** lines cards up in rows. With **Staggered columns**, Cover and Poster cards keep their different heights. **Shelf** arranges Summary or Cover cards in one row you can scroll sideways. A new Continue working section starts with Summary and Shelf.
+
+The page header switches between **Overview**, which uses each section's design and layout, and **List**, which shows every section as rows. In a base, select **Home cards** and choose a design from the view settings. The base's **Properties** menu controls which values appear.
 
 ## Working from a page
 
@@ -114,7 +116,7 @@ Right-click a note and choose "Open Home Cards page", or run "Open page for curr
 
 ### Home cards in Bases
 
-Any base can show its results as Home cards, with one section per group. A base can use any filter Bases offers, and because a base is a file in your vault, you can link to it, embed it and sync it like any note.
+Any base can show its results as Home cards, with one section per group. Choose Cover or Poster in the view options to use Staggered columns. A base can use any filter Bases offers, and because a base is a file in your vault, you can link to it, embed it and sync it like any note.
 
 ![A base of books grouped by reading status, shown as Home cards](bases.webp)
 
@@ -160,7 +162,7 @@ You can find every setting with Obsidian's settings search.
 - General: whether the home page opens at startup, the layout it opens in, whether a note may appear in more than one section, and how long a note sits untouched before Rediscover offers it. This is also where you clear snoozes and passed-over notes, turn update announcements on or off, and open What's new.
 - Sections: your sections, in page order. Drag a row to move it, flip its toggle to show or hide it, and press its pencil to edit its source, card count, filters, conditions, sort order and card design. The copy button next to the pencil adds a duplicate of the section below it.
 - Pages: the pages you made. Each row opens its page, or edits its name, what it is about, and whether it has sections of its own. Every folder has a page already, and a folder gets a row here only after you customize its page.
-- Cards: the default design for new sections, common card details and the properties Home Cards checks for pictures.
+- Cards: the default design for new sections, common card details and the properties Home Cards checks for pictures. Web images starts off. Turn it on to use HTTPS pictures when no vault picture loads.
 - Card text: the summary property, and the opening phrases and title prefixes Home Cards skips when it picks a card's first sentence.
 - Appearance: minimum card width, card surface and background pattern.
 - Your backgrounds: the images you added, each with a name and a fade. Deleting a row deletes its stored copy too.

@@ -40,7 +40,7 @@ export function renderBackgroundPicker(
     ...store.settings.customBackgrounds.map((bg) => ({ id: bg.id, label: bg.label, custom: bg })),
   ];
   const items = choices.map((bg) => {
-    const item = grid.createEl("button", { cls: "hc-swatch-item", attr: { role: "radio" } });
+    const item = grid.createEl("button", { cls: "hc-swatch-item", attr: { role: "radio", type: "button" } });
     const face = item.createDiv({ cls: "hc-swatch" });
     if (bg.custom) {
       face.dataset.pattern = "custom";
@@ -62,12 +62,31 @@ export function renderBackgroundPicker(
   });
 
   const paint = () => {
+    let selected: HTMLElement | undefined;
     for (const { id, item } of items) {
       const on = store.settings.background === id;
       item.toggleClass("is-selected", on);
       item.setAttr("aria-checked", String(on));
+      item.tabIndex = -1;
+      if (on) selected = item;
     }
+    (selected ?? items[0].item).tabIndex = 0;
   };
+
+  grid.addEventListener("keydown", (event) => {
+    const index = items.findIndex(({ item }) => item === event.target);
+    if (index < 0) return;
+    const rtl = grid.ownerDocument.defaultView?.getComputedStyle(grid).direction === "rtl";
+    const previous = rtl ? "ArrowRight" : "ArrowLeft";
+    const next = rtl ? "ArrowLeft" : "ArrowRight";
+    const step = event.key === previous || event.key === "ArrowUp" ? -1
+      : event.key === next || event.key === "ArrowDown" ? 1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const item = items[(index + step + items.length) % items.length].item;
+    item.focus();
+    item.click();
+  });
   paint();
   return { paint };
 }

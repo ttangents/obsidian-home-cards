@@ -5,6 +5,7 @@
  */
 
 import { Setting } from "obsidian";
+import { labelSettingControl } from "./widgets";
 import { describeCondition, opsFor } from "../compose/conditions";
 import { CONDITION_OPS, FILE_FIELDS, LIMITS, type Condition, type ValueType } from "../settings/schema";
 
@@ -27,9 +28,11 @@ export function renderConditionList(
     const op = CONDITION_OPS.find((o) => o.id === cond.op);
     // The controls read as a sentence; the description adds only what they cannot say.
     row.setDesc(!cond.property.trim() ? "Choose a property." : op?.input === "days" ? "In days, counting today." : "");
-    row.settingEl.setAttr("aria-label", describeCondition(cond));
+    row.settingEl.setAttrs({ role: "group", "aria-label": describeCondition(cond) });
 
     row.addDropdown((d) => {
+      labelSettingControl(row, d.selectEl, `Condition ${i + 1} property`);
+      d.selectEl.dataset.hcEditorFocus = `condition-property-${i}`;
       d.addOption("", "Property");
       for (const f of FILE_FIELDS) d.addOption(f.id, f.label);
       for (const key of types.keys()) d.addOption(key, key);
@@ -43,6 +46,8 @@ export function renderConditionList(
       });
     });
     row.addDropdown((d) => {
+      labelSettingControl(row, d.selectEl, `Condition ${i + 1} operator`);
+      d.selectEl.dataset.hcEditorFocus = `condition-operator-${i}`;
       for (const o of ops) d.addOption(o.id, o.label);
       d.setValue(cond.op).onChange((v) => {
         const next = CONDITION_OPS.find((o) => o.id === v);
@@ -54,33 +59,38 @@ export function renderConditionList(
       });
     });
     if (op && op.input !== "none") {
-      row.addText((t) =>
+      row.addText((t) => {
+        const label = op.input === "days" ? "Days" : op.input === "number" ? "Number" : "Value";
+        labelSettingControl(row, t.inputEl, `Condition ${i + 1} ${label.toLowerCase()}`);
         t
-          .setPlaceholder(op.input === "days" ? "Days" : op.input === "number" ? "Number" : "Value")
+          .setPlaceholder(label)
           .setValue(cond.value)
           .onChange((v) => {
             cond.value = v;
             row.settingEl.setAttr("aria-label", describeCondition(cond));
             changed();
-          })
-      );
+          });
+      });
     }
-    row.addExtraButton((b) =>
+    row.addExtraButton((b) => {
+      b.extraSettingsEl.dataset.hcEditorFocus = `remove-condition-${i}`;
       b.setIcon("trash").setTooltip("Remove condition").onClick(() => {
         conditions.splice(i, 1);
         changed();
         redraw();
-      })
-    );
+      });
+      b.extraSettingsEl.setAttribute("aria-label", `Remove condition ${i + 1}`);
+    });
   });
 
   if (conditions.length < LIMITS.conditions.max) {
-    new Setting(el).addButton((b) =>
+    new Setting(el).addButton((b) => {
+      b.buttonEl.dataset.hcEditorFocus = "add-condition";
       b.setButtonText("Add condition").onClick(() => {
         conditions.push({ property: "", op: "is", value: "" });
         changed();
         redraw();
-      })
-    );
+      });
+    });
   }
 }

@@ -24,3 +24,57 @@
     margin-top: var(--size-4-2);
   }
 }
+
+/* Space form groups and keep the host theme's native disclosure marker. */
+.hc-polished-editor .hc-editor-group + .hc-editor-group {
+  margin-block-start: var(--size-4-6);
+}
+.hc-polished-editor .hc-editor-heading {
+  margin: 0 0 var(--size-4-2);
+  font: inherit;
+  font-weight: var(--font-semibold);
+}
+.hc-polished-editor :is(.hc-editor-preview, .hc-editor-conditions) {
+  margin-block: var(--size-4-4);
+}
+.hc-polished-editor .hc-editor-disclosure {
+  padding-inline: var(--size-4-3);
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+}
+.hc-polished-editor .hc-editor-disclosure > summary {
+  box-sizing: border-box;
+  min-block-size: var(--size-4-8);
+  padding-block: var(--size-4-2);
+  cursor: pointer;
+  font-weight: var(--font-medium);
+}
+.hc-polished-editor .hc-editor-disclosure > summary:focus-visible {
+  outline: var(--border-width) solid var(--interactive-accent);
+  outline-offset: var(--size-2-1);
+  border-radius: var(--radius-s);
+}
+.hc-polished-editor .hc-editor-disclosure[open] > summary {
+  border-block-end: var(--border-width) solid var(--background-modifier-border);
+}
+.hc-polished-editor .setting-item-control {
+  min-inline-size: 0;
+  flex-wrap: wrap;
+}
+.hc-polished-editor .setting-item-control > :is(input, select, button) {
+  max-inline-size: 100%;
+}
+@media (max-width: 600px) {
+  .hc-polished-editor .setting-item:not(.setting-item-heading) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--size-4-2);
+  }
+  .hc-polished-editor .setting-item-control { justify-content: flex-start; }
+  .hc-polished-editor .setting-item-info:not(:has(> :not(:empty))) { display: none; }
+}
+@media (pointer: coarse) {
+  .hc-polished-editor .hc-editor-disclosure > summary {
+    min-block-size: var(--size-4-11, 2.75rem);
+  }
+}

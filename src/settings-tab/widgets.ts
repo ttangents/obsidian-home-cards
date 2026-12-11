@@ -5,7 +5,7 @@
 import { Setting, type DropdownComponent } from "obsidian";
 import { describeCondition } from "../compose/conditions";
 import { cssClassList, MAX_CSS_CLASSES } from "../settings/css-classes";
-import { labelOf, SECTION_KINDS, sectionTitle, type SectionConfig } from "../settings/schema";
+import { labelOf, newSectionId, SECTION_KINDS, sectionTitle, type SectionConfig } from "../settings/schema";
 
 interface Choice {
   readonly id: string;
@@ -20,6 +20,25 @@ export function choiceOptions(registry: readonly Choice[]): Record<string, strin
 /** Fill a dropdown component from a schema registry, in registry order. */
 export function addChoices(dropdown: DropdownComponent, registry: readonly Choice[]): DropdownComponent {
   return dropdown.addOptions(choiceOptions(registry));
+}
+
+/** Label the control itself, including help text that can change while editing. */
+export function labelSettingControl(setting: Setting, control: HTMLElement, label?: string): void {
+  setting.nameEl.id ||= `hc-setting-${newSectionId()}`;
+  setting.descEl.id ||= `${setting.nameEl.id}-description`;
+  if (label) {
+    control.removeAttribute("aria-labelledby");
+    control.setAttribute("aria-label", label);
+  } else control.setAttribute("aria-labelledby", setting.nameEl.id);
+  control.setAttribute("aria-describedby", setting.descEl.id);
+}
+
+/** A theme-styled native disclosure for secondary options. */
+export function editorDisclosure(parent: HTMLElement, label: string): { details: HTMLDetailsElement; body: HTMLElement } {
+  const details = parent.createEl("details", { cls: "hc-editor-disclosure" });
+  details.createEl("summary", { text: label });
+  const body = details.createDiv({ cls: "hc-editor-disclosure-body" });
+  return { details, body };
 }
 
 /** The second line of a section's row: its source, its first condition and card count. */
@@ -50,13 +69,14 @@ export function cssClassSetting(el: HTMLElement, what: "page" | "section", value
     return names.length ? `${intro} Applies: ${names.join(", ")}.` : `${intro} None of these is a valid class name.`;
   };
   const setting = new Setting(el).setName("CSS class").setDesc(describe(value));
-  setting.addText((t) =>
+  setting.addText((t) => {
+    labelSettingControl(setting, t.inputEl);
     t
       .setPlaceholder(what === "page" ? "reading-room" : "featured")
       .setValue(value)
       .onChange((raw) => {
         setting.setDesc(describe(raw));
         save(raw);
-      })
-  );
+      });
+  });
 }

@@ -20,7 +20,7 @@
  * costs nothing.
  */
 
-import { cssClassSetting } from "./widgets";
+import { cssClassSetting, editorDisclosure, labelSettingControl } from "./widgets";
 import { Modal, Notice, Setting } from "obsidian";
 import { pickFolder } from "../render/folder-picker";
 import { cloneSections } from "../settings/folders";
@@ -50,7 +50,7 @@ export class PageModal extends Modal {
 
   onOpen(): void {
     this.release = this.context.store.hold();
-    this.modalEl.addClass("hc-section-modal");
+    this.modalEl.addClass("hc-section-modal", "hc-polished-editor");
     this.draw();
   }
 
@@ -107,17 +107,21 @@ export class PageModal extends Modal {
           })
       );
 
-    new Setting(contentEl)
+    const about = new Setting(contentEl)
       .setName("About")
-      .setDesc("The notes the page shows. Its sections draw only from these.")
-      .addDropdown((d) => {
-        for (const scope of PAGE_SCOPES) d.addOption(scope.id, scope.label);
-        d.setValue(page.scope.kind).onChange((kind) => {
-          page.scope.kind = kind as PageScopeKind;
-          this.changed();
-          this.draw();
-        });
+      .setDesc("The notes the page shows. Its sections draw only from these.");
+    about.addDropdown((d) => {
+      labelSettingControl(about, d.selectEl);
+      d.selectEl.dataset.hcEditorFocus = "page-scope";
+      for (const scope of PAGE_SCOPES) d.addOption(scope.id, scope.label);
+      d.setValue(page.scope.kind).onChange((kind) => {
+        const keepFocus = d.selectEl.ownerDocument.activeElement === d.selectEl;
+        page.scope.kind = kind as PageScopeKind;
+        this.changed();
+        this.draw();
+        if (keepFocus) contentEl.querySelector<HTMLElement>('[data-hc-editor-focus="page-scope"]')?.focus();
       });
+    });
     this.drawScopeFields(contentEl);
 
     new Setting(contentEl)
@@ -132,8 +136,8 @@ export class PageModal extends Modal {
       renderSectionList(contentEl, this.context, page.sections, () => this.changed(), () => this.draw());
     }
 
-    new Setting(contentEl).setName("Advanced").setHeading();
-    cssClassSetting(contentEl, "page", page.cssClass, (value) => {
+    const { body: advanced } = editorDisclosure(contentEl.createDiv({ cls: "hc-editor-group" }), "Advanced");
+    cssClassSetting(advanced, "page", page.cssClass, (value) => {
       page.cssClass = value;
       this.changed();
     });

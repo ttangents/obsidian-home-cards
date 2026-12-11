@@ -162,8 +162,9 @@
 .hc-section-modal .hc-card-preview.home-cards {
   container-type: inline-size;
   height: auto;
+  max-inline-size: var(--hc-card-min, var(--_hc-card-min));
   overflow: visible;
-  padding: var(--size-4-2) 0;
+  padding: 0;
 }
 .hc-card-preview .hc-card { cursor: default; }
 .hc-card-preview .hc-card:hover { translate: none; }

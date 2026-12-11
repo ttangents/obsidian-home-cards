@@ -34,6 +34,11 @@ button.hc-swatch-item {
   background-size: auto, 200px auto;
   background-position: center;
 }
+.hc-swatch-item:focus-visible {
+  outline: var(--border-width) solid var(--interactive-accent);
+  outline-offset: var(--size-2-1);
+  border-radius: var(--radius-s);
+}
 .hc-swatch-item:hover .hc-swatch {
   border-color: var(--background-modifier-border-hover);
 }

@@ -297,6 +297,8 @@ export class HomeView extends ItemView implements HoverParent {
     this.counted = null;
     this.pageClasses = [];
     this.shell = null;
+    // Opened again, the view waits for its state once more.
+    this.stateApplied = false;
     this.contentEl.empty();
   }
 
@@ -317,10 +319,13 @@ export class HomeView extends ItemView implements HoverParent {
     if ((this.stale || newDay) && this.containerEl.isShown()) void this.refresh();
   }
 
-  /** Re-read settings and recompose. Safe to call at any time. */
+  /**
+   * Re-read settings and recompose. Safe to call at any time. Before the
+   * view has its state it draws nothing; the first setState draws.
+   */
   async refresh(): Promise<void> {
     const shell = this.shell;
-    if (!shell) return;
+    if (!shell || !this.stateApplied) return;
     this.stale = false;
     applyAppearance(shell.root, this.services.store.settings, this.services.backgrounds);
     // Resolved once, so the header and the body agree.

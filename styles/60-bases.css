@@ -60,7 +60,13 @@
   line-height: var(--line-height-tight);
   font-variant-numeric: tabular-nums;
 }
-.hc-field { display: contents; }
+/* Each name and value pair keeps its own element, for the rows layout
+   below, and lines up with the others through the list's columns. */
+.hc-field {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
 .hc-field dt {
   margin: 0;
   color: var(--hc-meta-color, var(--_hc-meta-color));

@@ -136,12 +136,15 @@
 }
 .hc-show-more-row.is-hidden { display: none; }
 
-/* Read out by screen readers only: what Show more cards just drew. */
+/* Read out by screen readers only: what Show more cards just drew.
+   Transparency hides it from sight but not from screen readers;
+   Obsidian's community review flags clip-path as partly supported. */
 .hc-live {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
-  clip-path: inset(50%);
+  opacity: 0;
+  pointer-events: none;
   white-space: nowrap;
 }

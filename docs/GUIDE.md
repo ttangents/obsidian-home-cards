@@ -13,13 +13,19 @@ Each section has a source:
 - recently opened, created or modified notes;
 - notes with a property, optionally with a set value, or notes with a tag;
 - the most linked and the least linked notes;
-- Pinned, Continue working, Related to recent work and Rediscover, described below.
+- Pinned, Today, Continue working, Related to recent work and Rediscover, described below.
 
 ### Narrow it down
 
 Filters keep notes with certain tags, properties or folders. In the Folders filter, a pattern that starts with ! leaves those folders out: "!archive" hides every folder named archive, and "/Projects, !/Projects/Done" keeps Projects without its Done folder. Conditions read a property's value, or a note's file name, folder, creation date or modification date, such as "due is today", "due is before today", "due is in the next 7 days", "rating is at least 4" or "modified is older than 90 days". Text has three more tests: starts with, contains and ends with, so "file name starts with 2026-" gathers dated journal notes and "file name starts with 12." gathers one Johnny Decimal category. A note has to meet every condition to appear.
 
 By default, a note shows up only in the first section that claims it, so your page never repeats itself. The order of your sections decides which one wins. You can turn this off in Settings → Home Cards → General.
+
+### Today
+
+Choose **Today** as a section’s source to see overdue and due-today notes, recent work, notes created today or yesterday, and one older note to rediscover. Each note appears once in Today, with the reason that put it there.
+
+Today looks at the `due` property by default. Set **Due date property** in the section editor to use a different property. To give Today first pick when **One section per note** is on, move it above the other sections that might show the same notes.
 
 ### Continue working
 

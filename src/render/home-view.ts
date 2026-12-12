@@ -212,9 +212,11 @@ export class HomeView extends ItemView implements HoverParent {
 
   async setState(state: unknown, result: ViewStateResult): Promise<void> {
     const next = refFromState(state);
+    // The first state is the first draw; see onOpen.
+    const first = !this.stateApplied;
     this.stateApplied = true;
     await super.setState(state, result);
-    if (sameRef(next, this.ref)) return;
+    if (!first && sameRef(next, this.ref)) return;
     this.ref = next;
     // Another page starts fresh: its own "See more" reach.
     this.revealed.clear();
@@ -280,7 +282,10 @@ export class HomeView extends ItemView implements HoverParent {
       togglePin: (path) => this.services.marks.togglePin(path),
     });
 
-    await this.refresh();
+    // Nothing is drawn yet: Obsidian hands the view its page only after
+    // onOpen, and every route here opens a page through setViewState, which
+    // calls setState. Drawing now would show the home page's sections for a
+    // moment before a named, folder or note page.
   }
 
   async onClose(): Promise<void> {

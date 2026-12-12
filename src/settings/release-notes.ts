@@ -87,6 +87,9 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
       "The page header now offers Overview for each section’s design and List for compact rows. The update keeps your saved sections and maps an earlier Rows preference to List.",
       "Update Home Cards on every device that syncs your settings. A device on 1.39.0 will leave settings saved by this release alone and tell you to update. If an older settings file arrives on an updated device that has already used the new format, Review settings lets you compare both copies and choose which to keep.",
     ],
+    fixed: [
+      "A named, folder or note page no longer shows the home page’s sections for a moment when it opens or when Obsidian restores its tab.",
+    ],
   },
   {
     version: "1.39.0",

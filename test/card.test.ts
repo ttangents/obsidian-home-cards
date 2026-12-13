@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { buildCard, type CardContext } from "../src/compose/card";
 import { defaultSettings } from "../src/settings/schema";
+import { migrateSectionCardDesign } from "../src/settings/normalize";
 import { fakeVault } from "./fake-vault";
 
 const v = fakeVault([
@@ -71,4 +72,21 @@ test("a note with no picture takes the stand-in; one with a picture keeps its ow
   assert.equal(pictured.image, own.url);
   const noSlot = await buildCard(ctx({ ...base, image: "none", pictures: () => ({ pictures: [] }) }), v.file("n.md"));
   assert.equal(noSlot.fallbackPicture, undefined, "a section without pictures shows none");
+});
+
+test("Staggered columns set to show no picture skips the stand-in; other layouts and pictured notes are unchanged", async () => {
+  const standIn = { url: "app://stand-in.png", cacheKey: "1:Stand-ins/a.png", whole: false };
+  const own = { url: "app://own.png", cacheKey: "1:own.png", whole: false };
+  const cover = migrateSectionCardDesign({ image: "cover", fields: [] }, { showDeks: false, dekLines: 0 });
+  const card = (design: typeof cover, pictures: typeof own[]) =>
+    buildCard(ctx({ image: "cover", design, fallbackPicture: () => standIn, pictures: () => ({ pictures }) }), v.file("n.md"));
+  const leaveOut = { ...cover, layout: "staggered-columns" as const, withoutPicture: "none" as const };
+
+  const bare = await card(leaveOut, []);
+  assert.equal(bare.fallbackPicture, undefined);
+  assert.equal(bare.image, null, "no picture at all");
+  assert.equal((await card(leaveOut, [own])).image, own.url, "a note's own picture stays");
+  assert.equal((await card({ ...leaveOut, withoutPicture: "stand-in" }, [])).fallbackPicture, standIn, "the default keeps the stand-in");
+  assert.equal((await card({ ...leaveOut, layout: "grid" }, [])).fallbackPicture, standIn, "the choice belongs to Staggered columns only");
+  assert.equal((await card({ ...leaveOut, design: "poster" }, [])).fallbackPicture, undefined, "Poster follows it too");
 });

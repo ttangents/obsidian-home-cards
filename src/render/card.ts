@@ -333,8 +333,10 @@ function renderCover(el: HTMLElement, card: CardItem, design: "cover" | "poster"
     const property = opts.staggered ? "--_hc-staggered-picture-ratio" : "--_hc-cover-ratio";
     if (el.style.getPropertyValue(property) !== String(ratio)) el.style.setProperty(property, String(ratio));
   };
+  // Staggered columns can be set to leave a card without a picture of its own unpictured.
+  const leaveOut = opts.staggered && card.design?.withoutPicture === "none";
   const missing = () => {
-    if (design === "poster" && !opts.staggered) {
+    if ((design === "poster" && !opts.staggered) || leaveOut) {
       cover?.remove();
       el.removeClass("has-cover");
       return;

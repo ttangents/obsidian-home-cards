@@ -25,6 +25,7 @@ import {
   CARD_DESIGNS,
   CARD_PICTURE_FITS,
   CARD_PICTURE_SHAPES,
+  WITHOUT_PICTURE_CHOICES,
   effectiveSectionLayout,
   sectionLayouts,
   usesStaggeredColumns,
@@ -338,12 +339,14 @@ export class SectionModal extends Modal {
     const picture = new Setting(details).setName("Picture");
     const fit = new Setting(details).setName("Picture fit");
     const shape = new Setting(details).setName("Frame shape");
+    const without = new Setting(details).setName("Cards without a picture")
+      .setDesc("A stand-in is a picture from your stand-in folder, or the note's icon.");
     const byline = new Setting(details).setName("Under the title");
     const fields = new Setting(details).setName("Properties shown").setDesc("In the order shown on the card.");
     const lines = new Setting(details).setName("Summary lines");
 
     const show = (setting: Setting, visible: boolean) => { setting.settingEl.hidden = !visible; };
-    for (const item of [layout, picture, fit, shape, byline, fields, lines]) item.settingEl.addClass("hc-card-editor-detail");
+    for (const item of [layout, picture, fit, shape, without, byline, fields, lines]) item.settingEl.addClass("hc-card-editor-detail");
     let layoutControl: DropdownComponent;
     let previousDesign: SectionCardDesign["design"] | undefined;
     const update = () => {
@@ -365,6 +368,7 @@ export class SectionModal extends Modal {
       preview.toggleClass("hc-staggered-preview", staggered);
       show(fit, design.picture !== "none");
       show(shape, !staggered && design.picture !== "none" && design.pictureFit === "crop" && design.design !== "summary");
+      show(without, staggered && design.picture !== "none");
       show(fields, detailed || design.design === "poster");
       show(lines, detailed || design.design === "poster");
       fields.setDesc(design.design === "poster" ? "A Poster shows the first property only if no reason or subtitle appears." : "In the order shown on the card.");
@@ -416,6 +420,11 @@ export class SectionModal extends Modal {
       design.pictureShape = value;
       change();
     }));
+    without.addDropdown((d) => addChoices(d, WITHOUT_PICTURE_CHOICES).setValue(design.withoutPicture).onChange((value) => {
+      if (!isChoice(WITHOUT_PICTURE_CHOICES, value)) return;
+      design.withoutPicture = value;
+      change();
+    }));
     byline.addDropdown(selectProperty(design.underTitle, (value) => {
       design.underTitle = value;
       change();
@@ -448,7 +457,7 @@ export class SectionModal extends Modal {
         change();
       });
     });
-    for (const setting of [picture, fit, shape, byline, lines]) {
+    for (const setting of [picture, fit, shape, without, byline, lines]) {
       const control = setting.controlEl.querySelector("select");
       if (control) labelSettingControl(setting, control);
     }

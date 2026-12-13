@@ -4,7 +4,7 @@
  */
 
 import type { CachedMetadata, TFile } from "obsidian";
-import type { CardImage, HomeCardsSettings, SectionCardDesign } from "../settings/schema";
+import { leavesOutMissingPictures, type CardImage, type HomeCardsSettings, type SectionCardDesign } from "../settings/schema";
 import type { CardField } from "./base-fields";
 import { fieldLabel, fieldValue } from "./conditions";
 import { pictureStandIn, type CardPicture, type CardPictureSelection, type PictureStandIn } from "./images";
@@ -130,7 +130,8 @@ export async function buildCard(ctx: CardContext, file: TFile, lead?: string): P
   const legacyUrl = pictureSlot && !ctx.pictures ? ctx.imageUrl?.(file, cache) : null;
   const selection = pictureSlot ? ctx.pictures?.(file, cache) : undefined;
   const pictures = selection?.pictures ?? (legacyUrl ? [{ url: legacyUrl, whole: false }] : []);
-  const fallbackPicture = pictureSlot && !pictures.length ? ctx.fallbackPicture?.(file) : undefined;
+  const standInAllowed = !design || !leavesOutMissingPictures(design);
+  const fallbackPicture = pictureSlot && !pictures.length && standInAllowed ? ctx.fallbackPicture?.(file) : undefined;
   const image = pictures[0]?.url ?? fallbackPicture?.url ?? null;
 
   return {

@@ -222,6 +222,12 @@ export const CARD_PICTURE_SHAPES = [
   { id: "tall", label: "Tall" },
 ] as const satisfies readonly Choice[];
 
+/** What Staggered columns shows on a card whose note has no picture of its own. */
+export const WITHOUT_PICTURE_CHOICES = [
+  { id: "stand-in", label: "Show a stand-in" },
+  { id: "none", label: "Show no picture" },
+] as const satisfies readonly Choice[];
+
 /** The section's card design and its adjustments in settings version 4. */
 export interface SectionCardDesign {
   design: (typeof CARD_DESIGNS)[number]["id"];
@@ -229,6 +235,11 @@ export interface SectionCardDesign {
   picture: (typeof PICTURE_SOURCES)[number]["id"];
   pictureFit: (typeof CARD_PICTURE_FITS)[number]["id"];
   pictureShape: (typeof CARD_PICTURE_SHAPES)[number]["id"];
+  /**
+   * In Staggered columns, a card whose note has no picture shows a stand-in
+   * (a picture from the stand-in folder, or an icon tile) or no picture at all.
+   */
+  withoutPicture: (typeof WITHOUT_PICTURE_CHOICES)[number]["id"];
   underTitle: string;
   propertiesShown: string[];
   /** Zero keeps the summary hidden. */
@@ -242,6 +253,11 @@ export function offersStaggeredColumns(design: SectionCardDesign["design"]): boo
 /** A remembered layout may belong to another design, or to a later build. */
 export function usesStaggeredColumns(card: Pick<SectionCardDesign, "design" | "layout">): boolean {
   return card.layout === "staggered-columns" && offersStaggeredColumns(card.design);
+}
+
+/** Staggered columns set to show no picture on cards whose notes have none. */
+export function leavesOutMissingPictures(card: Pick<SectionCardDesign, "design" | "layout" | "withoutPicture">): boolean {
+  return usesStaggeredColumns(card) && card.withoutPicture === "none";
 }
 
 /** Layout choices for a section's card design. Row always uses a list. */

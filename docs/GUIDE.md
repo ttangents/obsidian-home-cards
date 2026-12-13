@@ -61,7 +61,7 @@ Open **Details** to choose a picture source and fit, a property to show under th
 
 **Automatic** looks for a vault image in the configured properties, in order (`cover`, `image`, `banner` by default). It can follow a link to one note to find its picture. If the properties supply none, it looks for a note embed marked `cover`, then the first eligible embed. An embed with an explicit width of 120 pixels or less is eligible when marked `cover`. **Properties only** stops after the properties, and **No picture** hides the picture area. A missing picture can use the note's icon or initial.
 
-In the section editor, choose a **Layout** from the options for that design. **Grid** lines cards up in rows. With **Staggered columns**, Cover and Poster cards keep their different heights. **Shelf** arranges Summary or Cover cards in one row you can scroll sideways. A new Continue working section starts with Summary and Shelf.
+In the section editor, choose a **Layout** from the options for that design. **Grid** lines cards up in rows. With **Staggered columns**, Cover and Poster cards keep their different heights. In Staggered columns, **Cards without a picture** chooses what a note with no picture of its own shows: **Show a stand-in** (a picture from your stand-in folder, or the note's icon) or **Show no picture**, which leaves the card as text. **Shelf** arranges Summary or Cover cards in one row you can scroll sideways. A new Continue working section starts with Summary and Shelf.
 
 The page header switches between **Overview**, which uses each section's design and layout, and **List**, which shows every section as rows. In a base, select **Home cards** and choose a design from the view settings. The base's **Properties** menu controls which values appear.
 
@@ -122,7 +122,7 @@ Right-click a note and choose "Open Home Cards page", or run "Open page for curr
 
 ### Home cards in Bases
 
-Any base can show its results as Home cards, with one section per group. Choose Cover or Poster in the view options to use Staggered columns. A base can use any filter Bases offers, and because a base is a file in your vault, you can link to it, embed it and sync it like any note.
+Any base can show its results as Home cards, with one section per group. Choose Cover or Poster in the view options to use Staggered columns. There, too, **Cards without a picture** can show a stand-in or no picture. A base can use any filter Bases offers, and because a base is a file in your vault, you can link to it, embed it and sync it like any note.
 
 ![A base of books grouped by reading status, shown as Home cards](bases.webp)
 

@@ -15,6 +15,7 @@ import {
   CARD_DESIGNS,
   CARD_PICTURE_FITS,
   CARD_PICTURE_SHAPES,
+  WITHOUT_PICTURE_CHOICES,
   isChoice,
   offersStaggeredColumns,
   GRID_LAYOUTS,
@@ -106,6 +107,7 @@ export function basesCardDesign(config: OptionsSource, settings: HomeCardsSettin
     picture: pick(PICTURE_SOURCES, config.get("pictureSource"), "automatic"),
     pictureFit: pick(CARD_PICTURE_FITS, config.get("pictureFit"), old.pictureFit),
     pictureShape: pick(CARD_PICTURE_SHAPES, config.get("pictureShape"), old.pictureShape),
+    withoutPicture: pick(WITHOUT_PICTURE_CHOICES, config.get("withoutPicture"), old.withoutPicture),
   };
 }
 
@@ -135,6 +137,8 @@ export function basesDesignMenu(config: OptionsSource): BasesAllOptions[] {
       options: labels(CARD_PICTURE_FITS), shouldHide: () => design() === null || !showsPicture() },
     { type: "dropdown", key: "pictureShape", displayName: "Frame shape", default: "wide",
       options: labels(CARD_PICTURE_SHAPES), shouldHide: () => !showsPicture() || !hasLayoutChoice() || config.get("pictureFit") === "whole" || config.get("cardLayout") === "staggered-columns" },
+    { type: "dropdown", key: "withoutPicture", displayName: "Cards without a picture", default: "stand-in",
+      options: labels(WITHOUT_PICTURE_CHOICES), shouldHide: () => !showsPicture() || !hasLayoutChoice() || config.get("cardLayout") !== "staggered-columns" },
   ];
 }
 

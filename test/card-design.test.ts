@@ -23,8 +23,8 @@ test("legacy card designs preserve a cover, a thumbnail, and a text card with th
   const [reading, people, work] = legacy.sections.map((section) => migrateSectionCardDesign(section, legacy));
   assert.deepEqual(reading, {
     design: "cover", layout: "grid", picture: "automatic", pictureFit: "crop",
-    pictureShape: "wide", underTitle: "", propertiesShown: ["author", "due"], summaryLines: 5,
-  });
+    pictureShape: "wide", withoutPicture: "stand-in", underTitle: "", propertiesShown: ["author", "due"], summaryLines: 5,
+  }, "settings from before the choice keep their stand-ins");
   assert.equal(people.design, "summary");
   assert.equal(people.picture, "automatic");
   assert.equal(work.design, "summary");
@@ -59,7 +59,7 @@ test("valid layout and picture choices survive a version 4 round trip", () => {
   for (const layout of ["shelf", "staggered-columns"] as const) {
     const saved = {
       design: "cover", layout, picture: "properties-only", pictureFit: "whole",
-      pictureShape: "tall", underTitle: "writer", propertiesShown: ["due", "status"], summaryLines: 0,
+      pictureShape: "tall", withoutPicture: "none", underTitle: "writer", propertiesShown: ["due", "status"], summaryLines: 0,
     };
     assert.deepEqual(normalizeSectionCardDesign(JSON.parse(JSON.stringify(saved)), base), saved);
   }
@@ -68,11 +68,11 @@ test("valid layout and picture choices survive a version 4 round trip", () => {
 test("unreadable preferences fall back without deleting valid fields or inheriting a blank's meaning", () => {
   const base = migrateSectionCardDesign({ image: "cover", fields: ["author"] }, { showDeks: true, dekLines: 3 });
   const normalized = normalizeSectionCardDesign({
-    design: "poster", layout: "unknown", picture: "none", pictureFit: true, pictureShape: "square",
+    design: "poster", layout: "unknown", picture: "none", pictureFit: true, pictureShape: "square", withoutPicture: "blank",
     underTitle: "", propertiesShown: [" due ", "", "due", "author", "status", "year"], summaryLines: 20,
   }, base);
   assert.deepEqual(normalized, {
-    design: "poster", layout: "grid", picture: "none", pictureFit: "crop", pictureShape: "square",
+    design: "poster", layout: "grid", picture: "none", pictureFit: "crop", pictureShape: "square", withoutPicture: "stand-in",
     underTitle: "", propertiesShown: ["due", "author", "status"], summaryLines: 8,
   });
   assert.deepEqual(normalizeSectionCardDesign([], base), base);

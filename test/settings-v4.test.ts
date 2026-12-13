@@ -45,7 +45,7 @@ test("Today, Shelf, Staggered columns and Web images survive an unrelated edit a
       card: { design: "cover", layout: "shelf", summaryLines: 0 },
     }],
     pages: [{ id: "gallery", name: "Gallery", sections: [{
-      id: "art", card: { design: "poster", layout: "staggered-columns", picture: "properties-only" },
+      id: "art", card: { design: "poster", layout: "staggered-columns", picture: "properties-only", withoutPicture: "none" },
     }] }],
   };
   const loaded = normalizeSettingsV4(input);
@@ -61,6 +61,8 @@ test("Today, Shelf, Staggered columns and Web images survive an unrelated edit a
   assert.equal(restarted.pages[0].sections?.[0].card.layout, "staggered-columns");
   assert.equal(restarted.pages[0].sections?.[0].card.picture, "properties-only");
   assert.deepEqual(restarted, loaded);
+  assert.equal(restarted.pages[0].sections?.[0].card.withoutPicture, "none", "Show no picture survives a reload");
+  assert.equal(restarted.sections[0].card.withoutPicture, "stand-in", "a card saved without the choice keeps stand-ins");
 });
 
 test("fresh settings use Automatic pictures and carry the extra property without opting in to web requests", () => {

@@ -15,7 +15,7 @@ import { Modal, Setting, type App, type DropdownComponent, type TFile } from "ob
 import type { PictureShapes } from "../compose/picture-shapes";
 import { buildCard, type DekSource } from "../compose/card";
 import { RELATE_INCOMPATIBLE, type RelateStatus } from "../compose/relate";
-import { cardPictureSelection } from "../compose/images";
+import { cardPictureSelection, standInPictures } from "../compose/images";
 import { discoverPropertyTypes } from "../compose/vault";
 import { renderCardPreview } from "../render/card";
 import { cardDefaultsOf, cardImageOf, sectionCardDesign, selectSectionSource } from "../settings/normalize";
@@ -340,7 +340,7 @@ export class SectionModal extends Modal {
     const fit = new Setting(details).setName("Picture fit");
     const shape = new Setting(details).setName("Frame shape");
     const without = new Setting(details).setName("Cards without a picture")
-      .setDesc("A stand-in is a picture from your stand-in folder, or the note's icon.");
+      .setDesc("A stand-in is a picture from your stand-in folder. Without one, covers show the note's icon and posters show text.");
     const byline = new Setting(details).setName("Under the title");
     const fields = new Setting(details).setName("Properties shown").setDesc("In the order shown on the card.");
     const lines = new Setting(details).setName("Summary lines");
@@ -484,6 +484,8 @@ export class SectionModal extends Modal {
         pictures: (note, cache) => cardPictureSelection(this.app, note, cache, settings.imageProperties, {
           includeEmbeds: design.picture === "automatic", webImages: settings.webImages === true,
         }),
+        // The preview shows the same stand-in the section would.
+        fallbackPicture: settings.standInFromFolder ? standInPictures(this.app, settings.standInFolder) : undefined,
         icons: new Map(),
         deks: this.context.getDek,
       }, file);

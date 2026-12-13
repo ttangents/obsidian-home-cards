@@ -20,7 +20,7 @@ import { OpenHistory } from "./compose/open-history";
 import { asPagewiseApi, notePageButton, PAGEWISE_EVENTS } from "./compose/pagewise";
 import { connectPartner } from "./compose/partner";
 import { PictureShapes } from "./compose/picture-shapes";
-import { ApiProvider, imageSources, imagesKey, type LentSources } from "./compose/provider";
+import { ApiProvider, imageSources, type LentSources } from "./compose/provider";
 import { asRelateApi, RELATE_EVENTS, type RelateApi, type RelateStatus, type SearchOptions } from "./compose/relate";
 import type { MarkActions } from "./render/actions";
 import { BackgroundStore } from "./render/backgrounds";
@@ -68,7 +68,7 @@ export default class HomeCardsPlugin extends Plugin {
     // Ended snoozes need no record; the next save drops them.
     tidy: (settings) => void pruneSnoozes(settings.marks, new Date()),
     afterWrite: (wrote) => {
-      this.noticeImages();
+      this.provider.noticeImages(this.store.settings.customBackgrounds);
       if (this.syncPageCommands()) this.events.trigger(PAGES);
       if (!wrote) return;
       this.icons.clear();
@@ -150,9 +150,6 @@ export default class HomeCardsPlugin extends Plugin {
   /** Home Cards' own API: the backgrounds it lends to other plugins (compose/provider.ts). */
   private readonly provider = new ApiProvider(this.app.workspace, () => this.lentSources());
 
-  /** The added images as last lent, so a change to them fires `home-cards:changed`. */
-  private lentImages = "";
-
   /** What the home and Bases views use. */
   private readonly services: HomeServices = {
     store: this.store,
@@ -188,7 +185,7 @@ export default class HomeCardsPlugin extends Plugin {
   async onload(): Promise<void> {
     const firstRun = !(await this.store.load());
     this.releases.review(firstRun);
-    this.lentImages = imagesKey(this.store.settings.customBackgrounds);
+    this.provider.startFrom(this.store.settings.customBackgrounds);
     this.provider.listen((ref) => this.registerEvent(ref));
 
     this.registerView(VIEW_TYPE_HOME, (leaf) => new HomeView(leaf, this.services));
@@ -379,7 +376,7 @@ export default class HomeCardsPlugin extends Plugin {
 
   /** Settings from another device replaced the ones in memory. */
   private settingsReloaded(): void {
-    this.noticeImages();
+    this.provider.noticeImages(this.store.settings.customBackgrounds);
     this.releases.reconcile();
     this.icons.clear();
     this.syncPageCommands();
@@ -542,14 +539,6 @@ export default class HomeCardsPlugin extends Plugin {
       })),
       images: imageSources(this.store.settings.customBackgrounds, (bg) => this.backgrounds.url(bg)),
     };
-  }
-
-  /** Tell partners when the reader added, removed, renamed or refaded an image. */
-  private noticeImages(): void {
-    const key = imagesKey(this.store.settings.customBackgrounds);
-    if (key === this.lentImages) return;
-    this.lentImages = key;
-    this.provider.changed();
   }
 
   /** Ask every open Home and Bases view to redraw. */

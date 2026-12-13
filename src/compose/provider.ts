@@ -202,6 +202,8 @@ export class ApiProvider {
   private live = false;
   private gone = false;
   private warned = false;
+  /** The added images as partners last saw them, in imagesKey's form. */
+  private lentImages = "";
 
   /** The one version 1 object every `ready` carries, first, until Home Cards reloads. */
   readonly api: HomeCardsApi;
@@ -227,6 +229,22 @@ export class ApiProvider {
         return listPairedBackgrounds(patterns, images);
       }),
     });
+  }
+
+  /** Remember the added images partners start from, without telling them anything. */
+  startFrom(images: readonly CustomBackground[]): void {
+    this.lentImages = imagesKey(images);
+  }
+
+  /**
+   * Tell partners when the reader added, removed, renamed or refaded an image,
+   * or changed its mode or partner; other settings changes say nothing.
+   */
+  noticeImages(images: readonly CustomBackground[]): void {
+    const key = imagesKey(images);
+    if (key === this.lentImages) return;
+    this.lentImages = key;
+    this.changed();
   }
 
   /** Answer requests; the caller passes its `registerEvent`. */

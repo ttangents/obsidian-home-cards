@@ -107,10 +107,40 @@ A version 2 entry has every version 1 field, plus `ids`:
 
 The pair stands in the list where the first of its two pictures stands. If your plugin stored a dark picture's id under version 1, look it up in `ids` to find its pair. A picture set for one mode without a partner comes on its own, the same for both themes, as in version 1.
 
-To read version 2, take the second argument of `home-cards:ready`:
+To read version 2, take the second argument of `home-cards:ready`, and keep the first for an older Home Cards. These changes to the example above are all it takes:
 
 ```ts
-this.registerEvent(bus.on("home-cards:ready", (v1: unknown, v2: unknown) => this.attach(isVersion2(v2) ? v2 : v1)));
+interface HomeCardsBackground {
+  // ...the fields above, plus:
+  ids?: string[]; // Version 2 only
+}
+
+interface HomeCardsApi {
+  version: 1 | 2;
+  backgrounds(): HomeCardsBackground[];
+}
+
+function isApi(value: unknown, version: 1 | 2): value is HomeCardsApi {
+  const candidate = value as Partial<HomeCardsApi> | null;
+  return candidate?.version === version && typeof candidate.backgrounds === "function";
+}
+
+// In onload: version 1 comes first, version 2 second. Use each only from its own place.
+this.registerEvent(
+  bus.on("home-cards:ready", (v1: unknown, v2: unknown) =>
+    this.attach(isApi(v2, 2) ? v2 : isApi(v1, 1) ? v1 : null)
+  )
+);
+
+// In attach: onload has already checked the version, so replace the version check with this.
+if (candidate === null) {
+  // Home Cards is installed, but with no version this plugin knows.
+  this.detach();
+  return;
+}
+
+// To find a stored choice, look in ids as well as id:
+const chosen = this.backgrounds.find((bg) => bg.id === stored || bg.ids?.includes(stored));
 ```
 
 The URLs are safe to drop straight into CSS. Home Cards escapes quotes, parentheses, backslashes and spaces in them, so a vault named "Notes (work)" works fine.

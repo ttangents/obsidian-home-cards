@@ -369,11 +369,32 @@ test("the lent images carry the partner the settings confirm, and no other", () 
   assert.ok(imageSources(unpairable, url).every((image) => image.pair === undefined), "a pair of different fits is not a pair");
 });
 
-test("re-pairing changes the image key, the lent list, and tells partners", () => {
-  const paired = [stored("custom-l", "Day", "light", "custom-d"), stored("custom-d", "Night", "dark", "custom-l")];
-  const parted = [stored("custom-l", "Day", "light"), stored("custom-d", "Night", "dark")];
-  const url = (bg: CustomBackground) => `app://x/${bg.file}`;
-  assert.notDeepEqual(listPairedBackgrounds([], imageSources(paired, url)), listPairedBackgrounds([], imageSources(parted, url)));
-  assert.notEqual(imagesKey(paired), imagesKey(parted));
-  assert.notEqual(imagesKey(paired), imagesKey(paired.map((bg) => ({ ...bg, mode: "both" as const }))));
+test("from the stored settings to a partner: a pair arrives as one, and re-pairing tells partners", () => {
+  const bus = new FakeBus();
+  let settings = [stored("custom-l", "Day", "light", "custom-d", 20), stored("custom-b", "Desk", "both"), stored("custom-d", "Night", "dark", "custom-l", 40)];
+  // As main.ts wires it: the provider reads the settings through imageSources, and hears of each save.
+  const hc = homeCards(bus, () => ({ patterns: [], images: imageSources(settings, (bg) => `app://x/${bg.file}`) }));
+  hc.provider.startFrom(settings);
+  hc.load();
+  hc.layoutReady();
+  const pw = consumer(bus);
+  pw.load();
+  const v2 = () => (pw.seen.apiV2 as { backgrounds(): { id: string; light: string; dark: string; ids: string[] }[] }).backgrounds();
+  assert.deepEqual(v2().map(({ id, light, dark, ids }) => ({ id, light, dark, ids })), [
+    { id: "custom-l", light: "app://x/custom-l.webp", dark: "app://x/custom-d.webp", ids: ["custom-l", "custom-d"] },
+    { id: "custom-b", light: "app://x/custom-b.webp", dark: "app://x/custom-b.webp", ids: ["custom-b"] },
+  ]);
+  assert.deepEqual(pw.seen.api?.backgrounds().map((bg) => bg.id), ["custom-l", "custom-b", "custom-d"], "version 1 still lists each image");
+
+  hc.provider.noticeImages(settings);
+  assert.equal(pw.seen.changes, 0, "a save that leaves the images alone says nothing");
+
+  settings = settings.map(({ pair: _pair, ...bg }) => bg);
+  hc.provider.noticeImages(settings);
+  assert.equal(pw.seen.changes, 1, "unpairing tells partners");
+  assert.deepEqual(v2().map((bg) => bg.id), ["custom-l", "custom-b", "custom-d"], "after unpairing, each image stands alone");
+
+  settings = settings.map((bg) => ({ ...bg, mode: "both" as const }));
+  hc.provider.noticeImages(settings);
+  assert.equal(pw.seen.changes, 2, "changing a mode tells partners");
 });

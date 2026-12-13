@@ -71,7 +71,8 @@ export function paneFor(evt: MouseEvent | KeyboardEvent): PaneType | false {
 
 /** Try the known pictures before reading the note for an optional web embed. */
 function renderImage(
-  anchor: HTMLElement, card: CardItem, opts: CardOptions, mount: () => HTMLImageElement, onExhausted: () => void
+  anchor: HTMLElement, card: CardItem, opts: CardOptions, mount: () => HTMLImageElement, onExhausted: () => void,
+  onShape?: (ratio: number) => void
 ): void {
   if (!card.pictures.length && !card.readWebEmbeds) return;
   const loader = opts.pictureLoader;
@@ -102,7 +103,10 @@ function renderImage(
     target.onload = () => {
       target.removeClass("hc-picture-pending");
       target.toggleClass("is-whole-picture", candidate.whole || (target.naturalWidth > 0 && target.naturalWidth <= SMALL_PICTURE_WIDTH));
-      if (target.isConnected) opts.pictureShapes?.remember(candidate.cacheKey, target.naturalWidth, target.naturalHeight);
+      if (!target.isConnected) return;
+      opts.pictureShapes?.remember(candidate.cacheKey, target.naturalWidth, target.naturalHeight);
+      const ratio = target.naturalWidth / target.naturalHeight;
+      if (Number.isFinite(ratio) && ratio > 0) onShape?.(ratio);
     };
     target.onerror = next;
     defer(target, () => {
@@ -311,6 +315,13 @@ function renderCover(el: HTMLElement, card: CardItem, design: "cover" | "poster"
     el.addClass("has-cover");
     return cover ??= el.createDiv({ cls: "hc-cover" });
   };
+  // A remembered shape sizes the frame before loading; a first load corrects it in place.
+  const shaped = opts.staggered || card.design?.pictureFit === "whole";
+  const applyShape = (ratio: number) => {
+    if (!shaped) return;
+    const property = opts.staggered ? "--_hc-staggered-picture-ratio" : "--_hc-cover-ratio";
+    if (el.style.getPropertyValue(property) !== String(ratio)) el.style.setProperty(property, String(ratio));
+  };
   const missing = () => {
     if (design === "poster" && !opts.staggered) {
       cover?.remove();
@@ -332,13 +343,10 @@ function renderCover(el: HTMLElement, card: CardItem, design: "cover" | "poster"
     target.removeClass("is-placeholder");
     el.removeClass("has-cover-placeholder");
     started = true;
-    if (opts.staggered || card.design?.pictureFit === "whole") {
-      const ratio = opts.pictureShapes?.get(card.pictures[0]?.cacheKey);
-      const property = opts.staggered ? "--_hc-staggered-picture-ratio" : "--_hc-cover-ratio";
-      if (ratio !== undefined) el.style.setProperty(property, String(ratio));
-    }
+    const ratio = opts.pictureShapes?.get(card.pictures[0]?.cacheKey);
+    if (ratio !== undefined) applyShape(ratio);
     return pictureImage(target, "", opts);
-  }, missing);
+  }, missing, applyShape);
 }
 
 function renderCard(

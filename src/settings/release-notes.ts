@@ -68,6 +68,15 @@ export const RECENT_RELEASES = 5;
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: "1.41.0",
+    date: "2026-12-13",
+    headline: "Keep up to forty of your own backgrounds.",
+    announce: false,
+    improved: [
+      "Your backgrounds can hold up to forty images, up from twelve, so you can keep a light and a dark version of each one you like.",
+    ],
+  },
+  {
     version: "1.40.2",
     date: "2026-12-13",
     headline: "Pictures in Staggered columns take their own shape the first time they show.",

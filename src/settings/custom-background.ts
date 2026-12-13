@@ -10,8 +10,8 @@ import type { BackgroundFit, CustomBackground, HomeCardsSettings } from "./schem
 export const CUSTOM_PREFIX = "custom-";
 
 export const CUSTOM_BACKGROUNDS = {
-  /** How many images a vault may keep. Each is a few hundred KB at most. */
-  max: 12,
+  /** How many images a vault may keep: room for light and dark pairs. Each is a few hundred KB at most. */
+  max: 40,
   /** Fade a new image starts with: a share of the theme background over it. */
   defaultFade: 75,
   /** A pattern is stored no wider than this, and drawn at half of it. */

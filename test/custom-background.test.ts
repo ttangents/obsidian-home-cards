@@ -74,7 +74,7 @@ test("a stored file name can never leave the backgrounds folder", () => {
 
 test("duplicates, junk and overflow are dropped", () => {
   assert.equal(normalizeCustomBackgrounds([record(), record(), "junk", null]).length, 1);
-  const many = Array.from({ length: 20 }, (_, i) => record({ id: `custom-n${i}`, file: `custom-n${i}.webp` }));
+  const many = Array.from({ length: 50 }, (_, i) => record({ id: `custom-n${i}`, file: `custom-n${i}.webp` }));
   assert.equal(normalizeCustomBackgrounds(many).length, CUSTOM_BACKGROUNDS.max);
   assert.deepEqual(normalizeCustomBackgrounds(undefined), []);
 });

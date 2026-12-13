@@ -69,7 +69,7 @@ export const RECENT_RELEASES = 5;
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: "1.40.0",
-    date: "2026-12-09",
+    date: "2026-12-13",
     headline: "Give each section or Bases view its own card design and layout.",
     announce: true,
     new: [
@@ -89,6 +89,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     ],
     fixed: [
       "A named, folder or note page no longer shows the home page’s sections for a moment when it opens or when Obsidian restores its tab.",
+      "A Poster card’s one-line summary ends in an ellipsis instead of being cut mid-word.",
     ],
   },
   {

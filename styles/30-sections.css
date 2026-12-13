@@ -138,7 +138,7 @@
 
 /* Read out by screen readers only: what Show more cards just drew.
    Transparency hides it from sight but not from screen readers;
-   Obsidian's community review flags clip-path as partly supported. */
+   Obsidian's community review flags the usual clipping rule as partly supported. */
 .hc-live {
   position: absolute;
   width: 1px;

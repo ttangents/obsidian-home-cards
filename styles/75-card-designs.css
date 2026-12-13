@@ -85,6 +85,8 @@
   color: var(--hc-poster-text, var(--_hc-poster-text));
 }
 .hc-designed[data-design="poster"] :is(.hc-poster-detail, .hc-dek) {
+  /* One line ending in an ellipsis: a clamped box would cut the line mid-word. */
+  display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

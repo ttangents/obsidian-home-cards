@@ -71,7 +71,7 @@
     gap: var(--size-4-2);
   }
   .hc-polished-editor .setting-item-control { justify-content: flex-start; }
-  .hc-polished-editor .setting-item-info:not(:has(> :not(:empty))) { display: none; }
+  .hc-polished-editor .setting-item-info.hc-empty-info { display: none; }
 }
 @media (pointer: coarse) {
   .hc-polished-editor .hc-editor-disclosure > summary {

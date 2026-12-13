@@ -318,7 +318,10 @@ function renderCover(el: HTMLElement, card: CardItem, design: "cover" | "poster"
       return;
     }
     const target = frame();
-    if (!opts.staggered || !started) target.addClass("is-placeholder");
+    if (!opts.staggered || !started) {
+      target.addClass("is-placeholder");
+      el.addClass("has-cover-placeholder");
+    }
     tile = standIn(target, card, "hc-cover-stand-in");
   };
 
@@ -327,6 +330,7 @@ function renderCover(el: HTMLElement, card: CardItem, design: "cover" | "poster"
     const target = frame();
     tile?.remove();
     target.removeClass("is-placeholder");
+    el.removeClass("has-cover-placeholder");
     started = true;
     if (opts.staggered || card.design?.pictureFit === "whole") {
       const ratio = opts.pictureShapes?.get(card.pictures[0]?.cacheKey);
@@ -471,6 +475,7 @@ export function renderSection(
   [...cards, ...more].forEach((card, i) => {
     renderCard(grid, card, cardOptions, actions, menuContext, dragId ?? null).dataset.hcIndex = String(i);
   });
+  markRowGrid(grid);
   if ((more.length || heldBack) && paging) {
     const row = section.createDiv({ cls: "hc-more-row" });
     pagingButton(row, "hc-more", "See more", "chevron-down", paging.more);
@@ -505,7 +510,13 @@ export function appendCards(
   const end = grid.querySelector(":scope > .hc-show-more-row");
   if (end) end.before(...els);
   else grid.append(...els);
+  markRowGrid(grid);
   return els;
+}
+
+/** A grid of Row cards lays out as a list (75-card-designs.css); a class, not :has. */
+function markRowGrid(grid: HTMLElement): void {
+  if (!grid.hasClass("hc-row-grid") && grid.querySelector(':scope > .hc-designed[data-design="row"]')) grid.addClass("hc-row-grid");
 }
 
 /**

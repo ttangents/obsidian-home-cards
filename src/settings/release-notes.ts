@@ -68,6 +68,15 @@ export const RECENT_RELEASES = 5;
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: "1.40.1",
+    date: "2026-12-13",
+    headline: "Home Cards' styles avoid a selector the community review warns about.",
+    announce: false,
+    fixed: [
+      "Row sections, Cover cards waiting for a picture and the section editor on a phone are laid out with plain classes instead of the :has selector.",
+    ],
+  },
+  {
     version: "1.40.0",
     date: "2026-12-13",
     headline: "Give each section or Bases view its own card design and layout.",

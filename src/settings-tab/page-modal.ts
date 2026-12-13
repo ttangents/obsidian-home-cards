@@ -20,6 +20,7 @@
  * costs nothing.
  */
 
+import { markEmptySettingInfo } from "./empty-info";
 import { cssClassSetting, editorDisclosure, labelSettingControl } from "./widgets";
 import { Modal, Notice, Setting } from "obsidian";
 import { pickFolder } from "../render/folder-picker";
@@ -48,13 +49,18 @@ export class PageModal extends Modal {
     super(context.app);
   }
 
+  private stopMarking: (() => void) | null = null;
+
   onOpen(): void {
     this.release = this.context.store.hold();
     this.modalEl.addClass("hc-section-modal", "hc-polished-editor");
+    this.stopMarking = markEmptySettingInfo(this.contentEl);
     this.draw();
   }
 
   onClose(): void {
+    this.stopMarking?.();
+    this.stopMarking = null;
     this.contentEl.empty();
     this.finish();
     this.release?.();

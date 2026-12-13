@@ -68,6 +68,15 @@ export const RECENT_RELEASES = 5;
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: "1.44.0",
+    date: "2026-12-13",
+    headline: "Paired backgrounds now switch with the theme in Pagewise too.",
+    announce: false,
+    improved: [
+      "Home Cards lends a background picture for light mode and its dark-mode partner to other plugins as one background. In Pagewise 0.41.0 and later, the Background palette offers the pair once, and the page switches pictures with your theme.",
+    ],
+  },
+  {
     version: "1.43.0",
     date: "2026-12-13",
     headline: "Give notes without a picture one from a folder of your own.",

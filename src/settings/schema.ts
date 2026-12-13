@@ -153,6 +153,14 @@ export const BACKGROUND_FITS = [
 ] as const satisfies readonly Choice[];
 export type BackgroundFit = (typeof BACKGROUND_FITS)[number]["id"];
 
+/** Which of the theme's modes an added image is for. */
+export const BACKGROUND_MODES = [
+  { id: "both", label: "Light and dark" },
+  { id: "light", label: "Light mode only" },
+  { id: "dark", label: "Dark mode only" },
+] as const satisfies readonly Choice[];
+export type BackgroundMode = (typeof BACKGROUND_MODES)[number]["id"];
+
 /**
  * What a named page is about. A scope limits every section on the page to
  * the notes it admits; "Whole vault" admits all of them, which makes a
@@ -404,6 +412,13 @@ export interface CustomBackground {
   width: number;
   /** Percent of the theme's background laid over the image. */
   fade: number;
+  /** The theme mode the image is offered and shown in. */
+  mode: BackgroundMode;
+  /**
+   * The id of this image's version for the other mode. Set on both
+   * images of a pair; the page shows whichever suits the theme.
+   */
+  pair?: string;
 }
 
 /**

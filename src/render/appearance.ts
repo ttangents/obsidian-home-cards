@@ -4,26 +4,28 @@
  * treatment off these; both views call this, so they cannot disagree.
  */
 
-import { selectedCustom } from "../settings/custom-background";
+import { customForModes } from "../settings/custom-background";
 import type { HomeCardsSettings } from "../settings/schema";
-import { BACKGROUND_PROPS, backgroundProps, PATTERN_PROPS, patternProps, type BackgroundStore } from "./backgrounds";
+import { BACKGROUND_PROPS, pageBackgroundProps, PATTERN_PROPS, patternProps, type BackgroundStore } from "./backgrounds";
 
 /** Paint `root` for the settings `s`; `backgrounds` supplies an added image's URL. */
 export function applyAppearance(root: HTMLElement, s: HomeCardsSettings, backgrounds: BackgroundStore): void {
   root.addClass("home-cards");
   root.dataset.surface = s.cardSurface;
 
-  const custom = selectedCustom(s);
+  const custom = customForModes(s);
   if (custom) {
-    // The image and its veil travel as properties on the root, which win
-    // over any built-in pattern's.
-    for (const prop of PATTERN_PROPS) root.style.removeProperty(prop);
+    // Each mode's image and veil travel as properties on the root; a pair
+    // shares its use, so either image names the fit.
     root.dataset.pattern = "custom";
-    root.dataset.fit = custom.fit;
-    root.setCssProps(backgroundProps(backgrounds.url(custom), custom));
+    root.dataset.fit = (custom.light ?? custom.dark)?.fit ?? "pattern";
+    root.setCssProps(pageBackgroundProps(backgrounds, custom));
   } else {
     delete root.dataset.fit;
-    for (const prop of BACKGROUND_PROPS) root.style.removeProperty(prop);
+    // The tiles stay: the pattern branch below replaces them only when the pattern changes.
+    for (const prop of BACKGROUND_PROPS) {
+      if (!(PATTERN_PROPS as readonly string[]).includes(prop)) root.style.removeProperty(prop);
+    }
     if (s.background === "plain") {
       // Plain sets no attribute, so no background rule can fire.
       delete root.dataset.pattern;

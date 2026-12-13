@@ -68,6 +68,16 @@ export const RECENT_RELEASES = 5;
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: "1.42.0",
+    date: "2026-12-13",
+    headline: "Pair a light and a dark version of your own backgrounds.",
+    announce: false,
+    new: [
+      "An image you add can be for light mode, dark mode or both. Home Cards offers an image for one mode only while Obsidian is in that mode.",
+      "Give a light image its dark version, or the other way round, and the page switches between them as Obsidian changes mode.",
+    ],
+  },
+  {
     version: "1.41.0",
     date: "2026-12-13",
     headline: "Keep up to forty of your own backgrounds.",

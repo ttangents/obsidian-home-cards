@@ -7,9 +7,12 @@
  * Each swatch paints with the custom properties the page itself uses, so
  * a preview cannot drift from the real background, and the theme's mode
  * selects the light or dark tile for the swatch exactly as it does for
- * the page.
+ * the page. An image added for one mode is offered only in that mode; the
+ * stylesheet hides it in the other, so a theme switch needs no redraw. Its
+ * partner for the other mode shows as selected whenever it is.
  */
 
+import { partnerOf } from "../settings/custom-background";
 import { BACKGROUNDS } from "../settings/schema";
 import type { SettingsAccess } from "../settings/store";
 import { backgroundProps, patternProps, type BackgroundStore } from "./backgrounds";
@@ -43,6 +46,7 @@ export function renderBackgroundPicker(
     const item = grid.createEl("button", { cls: "hc-swatch-item", attr: { role: "radio", type: "button" } });
     const face = item.createDiv({ cls: "hc-swatch" });
     if (bg.custom) {
+      if (bg.custom.mode !== "both") item.dataset.mode = bg.custom.mode;
       face.dataset.pattern = "custom";
       face.dataset.fit = bg.custom.fit;
       face.setCssProps(backgroundProps(backgrounds.url(bg.custom), bg.custom));
@@ -58,23 +62,31 @@ export function renderBackgroundPicker(
       onPick?.();
       void store.commit();
     });
-    return { id: bg.id, item };
+    return { id: bg.id, custom: bg.custom, item };
   });
 
   const paint = () => {
     let selected: HTMLElement | undefined;
-    for (const { id, item } of items) {
-      const on = store.settings.background === id;
+    const chosen = store.settings.background;
+    for (const { id, custom, item } of items) {
+      const partner = custom ? partnerOf(store.settings.customBackgrounds, custom) : undefined;
+      const on = chosen === id || (partner !== undefined && partner.id === chosen);
       item.toggleClass("is-selected", on);
       item.setAttr("aria-checked", String(on));
       item.tabIndex = -1;
-      if (on) selected = item;
+      // Both images of a pair take the tab stop; the stylesheet hides one.
+      if (on) {
+        item.tabIndex = 0;
+        selected = item;
+      }
     }
-    (selected ?? items[0].item).tabIndex = 0;
+    if (!selected) items[0].item.tabIndex = 0;
   };
 
   grid.addEventListener("keydown", (event) => {
-    const index = items.findIndex(({ item }) => item === event.target);
+    // Swatches for the other mode are hidden; the arrows skip them.
+    const shown = items.filter(({ item }) => item.isShown());
+    const index = shown.findIndex(({ item }) => item === event.target);
     if (index < 0) return;
     const rtl = grid.ownerDocument.defaultView?.getComputedStyle(grid).direction === "rtl";
     const previous = rtl ? "ArrowRight" : "ArrowLeft";
@@ -83,7 +95,7 @@ export function renderBackgroundPicker(
       : event.key === next || event.key === "ArrowDown" ? 1 : 0;
     if (!step) return;
     event.preventDefault();
-    const item = items[(index + step + items.length) % items.length].item;
+    const item = shown[(index + step + shown.length) % shown.length].item;
     item.focus();
     item.click();
   });

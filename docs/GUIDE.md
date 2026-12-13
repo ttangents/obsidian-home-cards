@@ -130,7 +130,7 @@ Any base can show its results as Home cards, with one section per group. Choose 
 
 - Card surfaces: Flat, Elevated or Frosted, in Settings → Home Cards → Appearance.
 - Background patterns: thirteen tiled patterns, each with a light and a dark version that follows your theme. Pick one in settings, or from the swatch button in the header, which shows it as you click.
-- Your own backgrounds: add a PNG, JPEG, WebP or GIF in Settings → Home Cards → Your backgrounds, as a repeating pattern or a single picture. A fade sets how much of your theme's background covers it. Home Cards keeps a resized copy in its own plugin folder, so your note folders gain no new files. You can keep up to forty, enough for a light and a dark version of each.
+- Your own backgrounds: add a PNG, JPEG, WebP or GIF in Settings → Home Cards → Your backgrounds, as a repeating pattern or a single picture. A fade sets how much of your theme's background covers it. Home Cards keeps a resized copy in its own plugin folder, so your note folders gain no new files. You can keep up to forty. An image can be for light mode, dark mode or both: Home Cards offers one for a single mode only while Obsidian is in that mode. Give a light image its dark version, or the other way round, under **Edit background → Dark mode version**, and the page switches between the two as Obsidian changes mode. With no version for the current mode, the page shows your theme's plain background.
 - A greeting: about 180 greetings that follow your local time of day and the day of the week, plus holiday greetings if you turn them on. A few are in other languages, always in Latin script.
 
 For CSS snippets, themes and Style Settings, see [Styling Home Cards](STYLING.md).

@@ -4,16 +4,20 @@
  * Adding starts from a file the user picked: the modal shows it as it
  * will look, asks what it is for (a repeating pattern or a single picture)
  * and how strongly the theme's background covers it, and stores it only
- * on "Add background". Editing changes the name and the fade of a stored
- * image; its kind stays as it was added, because the image was stored at
- * a size that suits that kind.
+ * on "Add background". Editing changes the name, the fade, the mode and
+ * the partner of a stored image; its kind stays as it was added, because
+ * the image was stored at a size that suits that kind.
+ *
+ * An image may be for light mode, dark mode or both. One for a single
+ * mode can name its version for the other mode, and the page then shows
+ * whichever suits the theme.
  */
 
 import { Modal, Notice, Setting, type App } from "obsidian";
 import { BackgroundError, backgroundProps, type BackgroundStore } from "../render/backgrounds";
 import type { SettingsAccess } from "../settings/store";
-import { CUSTOM_BACKGROUNDS, labelFromFileName } from "../settings/custom-background";
-import { BACKGROUND_FITS, LIMITS, type BackgroundFit, type CustomBackground } from "../settings/schema";
+import { canPair, CUSTOM_BACKGROUNDS, labelFromFileName, otherMode, setPartner } from "../settings/custom-background";
+import { BACKGROUND_FITS, BACKGROUND_MODES, LIMITS, type BackgroundFit, type BackgroundMode, type CustomBackground } from "../settings/schema";
 import { addChoices } from "./widgets";
 
 export type BackgroundTarget =
@@ -24,6 +28,11 @@ export class BackgroundModal extends Modal {
   private label: string;
   private fit: BackgroundFit = "picture";
   private fade: number;
+  private mode: BackgroundMode = "both";
+  /** The id of the image's version for the other mode, if any. */
+  private partner: string | undefined;
+  /** Holds the partner setting, redrawn when the mode or kind changes. */
+  private pairingEl: HTMLElement | null = null;
   /** Where the preview loads the image from; revoked when the modal closes. */
   private previewUrl: string;
   private readonly ownsPreviewUrl: boolean;
@@ -52,6 +61,8 @@ export class BackgroundModal extends Modal {
       this.fit = target.background.fit;
       this.fade = target.background.fade;
       this.width = target.background.width;
+      this.mode = target.background.mode;
+      this.partner = target.background.pair;
       this.previewUrl = backgrounds.url(target.background);
       this.ownsPreviewUrl = false;
     }
@@ -87,9 +98,30 @@ export class BackgroundModal extends Modal {
             .onChange((v) => {
               this.fit = v === "pattern" ? "pattern" : "picture";
               this.paintPreview();
+              this.drawPairing();
             })
         );
     }
+
+    new Setting(contentEl)
+      .setName("Show in")
+      .setDesc("An image for one mode is offered only in that mode.")
+      .addDropdown((d) =>
+        addChoices(d, BACKGROUND_MODES)
+          .setValue(this.mode)
+          .onChange((v) => {
+            this.mode = BACKGROUND_MODES.find((m) => m.id === v)?.id ?? "both";
+            this.partner = undefined;
+            if (this.target.kind === "edit") {
+              setPartner(this.store.settings.customBackgrounds, this.target.background.id, undefined);
+              this.target.background.mode = this.mode;
+            }
+            this.drawPairing();
+            this.saveEdit();
+          })
+      );
+    this.pairingEl = contentEl.createDiv();
+    this.drawPairing();
 
     new Setting(contentEl)
       .setName("Fade")
@@ -132,6 +164,44 @@ export class BackgroundModal extends Modal {
     this.release = null;
   }
 
+  /**
+   * The partner setting: the added images for the other mode that are
+   * used the same way. Hidden for an image shown in both modes.
+   */
+  private drawPairing(): void {
+    const el = this.pairingEl;
+    if (!el) return;
+    el.empty();
+    const other = otherMode(this.mode);
+    if (!other) return;
+    const self: CustomBackground =
+      this.target.kind === "edit"
+        ? this.target.background
+        : { id: "", label: "", file: "", fit: this.fit, width: this.width, fade: this.fade, mode: this.mode };
+    const candidates = this.store.settings.customBackgrounds.filter((bg) => canPair({ ...self, mode: this.mode, fit: this.fit }, bg));
+    if (this.partner !== undefined && !candidates.some((bg) => bg.id === this.partner)) this.partner = undefined;
+    new Setting(el)
+      .setName(other === "dark" ? "Dark mode version" : "Light mode version")
+      .setDesc(
+        candidates.length
+          ? `Shown instead of this image when Obsidian is in ${other} mode.`
+          : `Add an image for ${other} mode, used the same way, to pair it with this one.`
+      )
+      .addDropdown((d) => {
+        d.addOption("", "None");
+        for (const bg of candidates) d.addOption(bg.id, bg.label);
+        d.setValue(this.partner ?? "")
+          .setDisabled(!candidates.length)
+          .onChange((v) => {
+            this.partner = v || undefined;
+            if (this.target.kind === "edit") {
+              setPartner(this.store.settings.customBackgrounds, this.target.background.id, this.partner);
+            }
+            this.saveEdit();
+          });
+      });
+  }
+
   /** Save an edit of a stored image; redraws the open pages. */
   private saveEdit(): void {
     if (this.target.kind === "edit") this.store.touch();
@@ -163,11 +233,12 @@ export class BackgroundModal extends Modal {
     try {
       const bg = await this.backgrounds.add(
         this.target.file,
-        { label: this.label, fit: this.fit, fade: this.fade },
+        { label: this.label, fit: this.fit, fade: this.fade, mode: this.mode },
         this.store.settings.customBackgrounds.length
       );
       const { settings } = this.store;
       settings.customBackgrounds.push(bg);
+      if (this.partner !== undefined) setPartner(settings.customBackgrounds, bg.id, this.partner);
       // The reader added it to use it.
       settings.background = bg.id;
       await this.store.commit();

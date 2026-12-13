@@ -15,7 +15,7 @@
 
 import { normalizePath, type App, type DataAdapter, type PluginManifest } from "obsidian";
 import { CUSTOM_BACKGROUNDS, newBackgroundId, sniffImage, storedSize } from "../settings/custom-background";
-import type { BackgroundFit, CustomBackground } from "../settings/schema";
+import type { BackgroundFit, BackgroundMode, CustomBackground } from "../settings/schema";
 import { TILES } from "./tiles.generated";
 
 /** An error whose message is fit to show the user as it stands. */
@@ -26,10 +26,23 @@ export interface BackgroundDraft {
   label: string;
   fit: BackgroundFit;
   fade: number;
+  mode: BackgroundMode;
 }
 
-/** The custom properties a custom background sets on the page or a swatch. */
-export const BACKGROUND_PROPS = ["--_hc-tile", "--_hc-veil", "--_hc-tile-w"] as const;
+/**
+ * The custom properties an added image sets on the page or a swatch: a
+ * tile, veil and width for each of the theme's modes. The stylesheet
+ * picks the set for the current mode (styles/10-backgrounds.css), so a
+ * light and dark pair switches with the theme and needs no code.
+ */
+export const BACKGROUND_PROPS = [
+  "--_hc-tile-light",
+  "--_hc-tile-dark",
+  "--_hc-veil-light",
+  "--_hc-veil-dark",
+  "--_hc-tile-w-light",
+  "--_hc-tile-w-dark",
+] as const;
 
 /** The custom properties a built-in pattern sets: its light and dark tile. */
 export const PATTERN_PROPS = ["--_hc-tile-light", "--_hc-tile-dark"] as const;
@@ -45,19 +58,35 @@ export function patternProps(id: string): Record<string, string> {
   return { "--_hc-tile-light": `url("${tiles.light}")`, "--_hc-tile-dark": `url("${tiles.dark}")` };
 }
 
-/**
- * The properties that paint an image: the image, the veil over it and,
- * for a pattern, its stored width. The stylesheet reads all three.
- */
-export function backgroundProps(
-  url: string,
-  bg: Pick<CustomBackground, "fade" | "width">
-): Record<string, string> {
+type Painted = Pick<CustomBackground, "fade" | "width">;
+
+/** The properties that paint `image` in one mode, or no image when it is absent. */
+function modeProps(mode: "light" | "dark", image?: { url: string; bg: Painted }): Record<string, string> {
   return {
-    "--_hc-tile": `url("${url.replace(/["\\]/g, "\\$&")}")`,
-    "--_hc-veil": `${bg.fade}%`,
-    "--_hc-tile-w": `${bg.width}px`,
+    [`--_hc-tile-${mode}`]: image ? `url("${image.url.replace(/["\\]/g, "\\$&")}")` : "none",
+    [`--_hc-veil-${mode}`]: `${image?.bg.fade ?? 0}%`,
+    [`--_hc-tile-w-${mode}`]: `${image?.bg.width ?? 400}px`,
   };
+}
+
+/**
+ * The properties that paint one image in both modes: its swatch, or the
+ * preview while it is added or edited.
+ */
+export function backgroundProps(url: string, bg: Painted): Record<string, string> {
+  return { ...modeProps("light", { url, bg }), ...modeProps("dark", { url, bg }) };
+}
+
+/**
+ * The properties that paint the page: each mode's image, which may be
+ * the two images of a pair, or none for a mode the chosen image is not for.
+ */
+export function pageBackgroundProps(
+  store: Pick<BackgroundStore, "url">,
+  images: { light?: CustomBackground; dark?: CustomBackground }
+): Record<string, string> {
+  const paint = (bg?: CustomBackground) => (bg ? { url: store.url(bg), bg } : undefined);
+  return { ...modeProps("light", paint(images.light)), ...modeProps("dark", paint(images.dark)) };
 }
 
 // ----------------------------------------------------------------- adding
@@ -164,6 +193,7 @@ export class BackgroundStore {
       fit: draft.fit,
       width: image.width,
       fade: draft.fade,
+      mode: draft.mode,
     };
     try {
       if (!(await this.adapter.exists(this.folder))) await this.adapter.mkdir(this.folder);

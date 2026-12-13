@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import {
   CUSTOM_BACKGROUNDS,
+  customForModes,
   isCustomId,
   isStoredFileName,
   labelFromFileName,
   newBackgroundId,
+  partnerOf,
   selectedCustom,
+  setPartner,
   sniffImage,
   storedSize,
 } from "../src/settings/custom-background";
@@ -87,4 +90,59 @@ test("the selected background must be built in or have a record", () => {
   assert.equal(normalizeSettings({ background: "leaves" }).background, "leaves");
   assert.equal(normalizeSettings({ background: "nonsense" }).background, "plain");
   assert.equal(selectedCustom(normalizeSettings({ background: "leaves" })), undefined);
+});
+
+const light = (id: string, over: Record<string, unknown> = {}) =>
+  record({ id, file: `${id}.webp`, fit: "pattern", mode: "light", ...over });
+const dark = (id: string, over: Record<string, unknown> = {}) =>
+  record({ id, file: `${id}.webp`, fit: "pattern", mode: "dark", ...over });
+
+test("an image is for both modes unless it says otherwise", () => {
+  assert.equal(normalizeCustomBackgrounds([record()])[0].mode, "both");
+  assert.equal(normalizeCustomBackgrounds([record({ mode: "dusk" })])[0].mode, "both");
+  assert.equal(normalizeCustomBackgrounds([light("custom-l")])[0].mode, "light");
+});
+
+test("a pair holds only when both images name each other across modes and fits", () => {
+  const kept = normalizeCustomBackgrounds([light("custom-l", { pair: "custom-d" }), dark("custom-d", { pair: "custom-l" })]);
+  assert.deepEqual(kept.map((bg) => bg.pair), ["custom-d", "custom-l"]);
+  const oneWay = normalizeCustomBackgrounds([light("custom-l", { pair: "custom-d" }), dark("custom-d")]);
+  assert.equal(oneWay[0].pair, undefined);
+  const sameMode = normalizeCustomBackgrounds([light("custom-a", { pair: "custom-b" }), light("custom-b", { pair: "custom-a" })]);
+  assert.deepEqual(sameMode.map((bg) => bg.pair), [undefined, undefined]);
+  const mixedFit = normalizeCustomBackgrounds([light("custom-l", { pair: "custom-d" }), dark("custom-d", { pair: "custom-l", fit: "picture" })]);
+  assert.deepEqual(mixedFit.map((bg) => bg.pair), [undefined, undefined]);
+  const missing = normalizeCustomBackgrounds([light("custom-l", { pair: "custom-gone" })]);
+  assert.equal(missing[0].pair, undefined);
+});
+
+test("pairing releases earlier partners on both sides", () => {
+  const list = normalizeCustomBackgrounds([light("custom-l"), dark("custom-d1"), dark("custom-d2"), light("custom-x")]);
+  assert.ok(setPartner(list, "custom-l", "custom-d1"));
+  assert.ok(setPartner(list, "custom-x", "custom-d1"));
+  assert.equal(list[0].pair, undefined, "custom-l lost its partner to custom-x");
+  assert.equal(list[1].pair, "custom-x");
+  assert.ok(setPartner(list, "custom-l", "custom-d2"));
+  assert.equal(partnerOf(list, list[0])?.id, "custom-d2");
+  assert.ok(!setPartner(list, "custom-l", "custom-x"), "two light images cannot pair");
+  assert.ok(setPartner(list, "custom-l", undefined));
+  assert.equal(list[2].pair, undefined);
+});
+
+test("the page shows each mode's own image, and none for a mode without one", () => {
+  const list = normalizeCustomBackgrounds([
+    light("custom-l", { pair: "custom-d" }),
+    dark("custom-d", { pair: "custom-l" }),
+    light("custom-solo"),
+    record({ id: "custom-both", file: "custom-both.webp" }),
+  ]);
+  const ids = (background: string) => {
+    const modes = customForModes({ background, customBackgrounds: list });
+    return modes && [modes.light?.id, modes.dark?.id];
+  };
+  assert.deepEqual(ids("custom-l"), ["custom-l", "custom-d"]);
+  assert.deepEqual(ids("custom-d"), ["custom-l", "custom-d"]);
+  assert.deepEqual(ids("custom-solo"), ["custom-solo", undefined]);
+  assert.deepEqual(ids("custom-both"), ["custom-both", "custom-both"]);
+  assert.equal(ids("diamonds"), undefined);
 });

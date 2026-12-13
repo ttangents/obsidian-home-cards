@@ -120,8 +120,9 @@
   --_hc-veil: var(--_hc-veil-paws);
 }
 
-/* The chosen pattern's tile for the theme's mode. A custom image
-   sets --_hc-tile inline, which wins over these. */
+/* The chosen pattern's tile for the theme's mode. An added image also
+   sets a veil and a width per mode: one image repeats its own in both,
+   and a light and dark pair brings one of each. */
 .home-cards[data-pattern],
 .hc-swatch[data-pattern] {
   --_hc-tile: var(--_hc-tile-light);
@@ -129,6 +130,16 @@
 .theme-dark .home-cards[data-pattern],
 .theme-dark .hc-swatch[data-pattern] {
   --_hc-tile: var(--_hc-tile-dark);
+}
+.home-cards[data-pattern="custom"],
+.hc-swatch[data-pattern="custom"] {
+  --_hc-veil: var(--_hc-veil-light);
+  --_hc-tile-w: var(--_hc-tile-w-light);
+}
+.theme-dark .home-cards[data-pattern="custom"],
+.theme-dark .hc-swatch[data-pattern="custom"] {
+  --_hc-veil: var(--_hc-veil-dark);
+  --_hc-tile-w: var(--_hc-tile-w-dark);
 }
 
 /* Tiles are stored 800px wide and drawn 400px wide, so they stay
@@ -151,7 +162,7 @@
 }
 
 /* An image the user added. Its URL, veil and stored width arrive as
-   inline custom properties (--_hc-tile, --_hc-veil, --_hc-tile-w) on the
+   inline custom properties, one set per mode (--_hc-tile-light, --_hc-veil-dark, ...) on the
    page, a swatch or the add dialog's preview, so nothing here names an
    image. A pattern repeats at half its stored width, as the built-in
    tiles do; a swatch draws it at a quarter. A picture covers the box

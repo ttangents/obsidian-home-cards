@@ -19,6 +19,7 @@ import { PluginSettingTab, type EventRef, type Plugin, type Setting, type Settin
 import { chooseImage, type BackgroundStore } from "../render/backgrounds";
 import type { PageActions } from "../render/page-actions";
 import { renderBackgroundPicker } from "../render/swatches";
+import { partnerOf, setPartner } from "../settings/custom-background";
 import { cardDefaultsOf, newCardSection } from "../settings/normalize";
 import { scopeSummary } from "../settings/pages";
 import {
@@ -32,6 +33,7 @@ import {
   sectionTitle,
   SURFACES,
   VIEW_MODES,
+  type CustomBackground,
   type HomeCardsSettings,
 } from "../settings/schema";
 import type { SettingsAccess } from "../settings/store";
@@ -526,7 +528,7 @@ export class HomeCardsSettingTab extends PluginSettingTab {
       onDelete: (index) => void this.deleteBackground(index),
       items: s.customBackgrounds.map((bg) => ({
         name: bg.label,
-        desc: `${labelOf(BACKGROUND_FITS, bg.fit)} · ${bg.fade}% fade`,
+        desc: backgroundSummary(s.customBackgrounds, bg),
         searchable: false,
         render: (setting: Setting) => {
           setting.addExtraButton((b) =>
@@ -594,9 +596,13 @@ export class HomeCardsSettingTab extends PluginSettingTab {
   /** Remove an added background and its file. */
   private async deleteBackground(index: number): Promise<void> {
     const settings = this.store.settings;
-    const [bg] = settings.customBackgrounds.splice(index, 1);
+    const bg = settings.customBackgrounds[index];
     if (!bg) return;
-    if (settings.background === bg.id) settings.background = "plain";
+    // The other image of a pair takes over, so the page keeps a background in its mode.
+    const partner = partnerOf(settings.customBackgrounds, bg);
+    setPartner(settings.customBackgrounds, bg.id, undefined);
+    settings.customBackgrounds.splice(index, 1);
+    if (settings.background === bg.id) settings.background = partner?.id ?? "plain";
     await this.store.commit();
     await this.services.backgrounds.remove(bg);
     this.update();
@@ -636,4 +642,14 @@ function coerce(key: ScalarKey, value: unknown, current: unknown): unknown {
   if (typeof value !== typeof current) return undefined;
   const rule = TEXT_RULES[key];
   return rule && typeof value === "string" ? rule(value) : value;
+}
+
+/** A background row's summary: its use, fade, mode and partner. */
+function backgroundSummary(list: readonly CustomBackground[], bg: CustomBackground): string {
+  const parts = [labelOf(BACKGROUND_FITS, bg.fit), `${bg.fade}% fade`];
+  if (bg.mode !== "both") {
+    const partner = partnerOf(list, bg);
+    parts.push(partner ? `${bg.mode} mode, paired with ${partner.label}` : `${bg.mode} mode only`);
+  }
+  return parts.join(" · ");
 }

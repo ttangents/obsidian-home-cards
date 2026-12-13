@@ -34,6 +34,11 @@ button.hc-swatch-item {
   background-size: auto, 200px auto;
   background-position: center;
 }
+/* An image added for one mode is offered only in that mode. */
+.theme-light .hc-swatch-item[data-mode="dark"],
+.theme-dark .hc-swatch-item[data-mode="light"] {
+  display: none;
+}
 .hc-swatch-item:focus-visible {
   outline: var(--border-width) solid var(--interactive-accent);
   outline-offset: var(--size-2-1);

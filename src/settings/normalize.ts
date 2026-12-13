@@ -15,13 +15,14 @@
  * directly.
  */
 
-import { CUSTOM_BACKGROUNDS, isCustomId, isStoredFileName } from "./custom-background";
+import { CUSTOM_BACKGROUNDS, isCustomId, isStoredFileName, partnerOf } from "./custom-background";
 import { normalizeCssClass } from "./css-classes";
 import { normalizeFolderPath } from "./folders";
 import { legacyFolderPageId, suggestPageName, uniquePageName } from "./pages";
 import { laterVersion } from "./release-notes";
 import {
   BACKGROUND_FITS,
+  BACKGROUND_MODES,
   BACKGROUNDS,
   CARD_DESIGNS,
   CARD_DESIGN_SETTINGS_VERSION,
@@ -392,7 +393,14 @@ export function normalizeCustomBackgrounds(raw: unknown): CustomBackground[] {
       fit: choice(BACKGROUND_FITS, entry.fit, "pattern"),
       width: int(entry.width, 400, { min: CUSTOM_BACKGROUNDS.minEdge, max: CUSTOM_BACKGROUNDS.pictureEdge }),
       fade: int(entry.fade, CUSTOM_BACKGROUNDS.defaultFade, LIMITS.fade),
+      mode: choice(BACKGROUND_MODES, entry.mode, "both"),
+      ...(typeof entry.pair === "string" ? { pair: entry.pair } : {}),
     });
+  }
+  // A pair holds only when both images name each other, one is for light
+  // and the other for dark, and both are used the same way.
+  for (const bg of out) {
+    if (bg.pair !== undefined && !partnerOf(out, bg)) delete bg.pair;
   }
   return out;
 }

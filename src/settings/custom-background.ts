@@ -4,7 +4,7 @@
  * cover them; the decoding and file writing live in render/backgrounds.ts.
  */
 
-import type { BackgroundFit, CustomBackground, HomeCardsSettings } from "./schema";
+import type { BackgroundFit, BackgroundMode, CustomBackground, HomeCardsSettings } from "./schema";
 
 /** Every custom background id starts with this; no built-in id does. */
 export const CUSTOM_PREFIX = "custom-";
@@ -44,6 +44,63 @@ export function selectedCustom(
   settings: Pick<HomeCardsSettings, "background" | "customBackgrounds">
 ): CustomBackground | undefined {
   return settings.customBackgrounds.find((bg) => bg.id === settings.background);
+}
+
+/** The mode a pair partner must have: the other one. "both" takes no partner. */
+export function otherMode(mode: BackgroundMode): BackgroundMode | undefined {
+  return mode === "light" ? "dark" : mode === "dark" ? "light" : undefined;
+}
+
+/** Whether `a` and `b` may be paired: one per mode, used the same way. */
+export function canPair(a: CustomBackground, b: CustomBackground): boolean {
+  return a.id !== b.id && otherMode(a.mode) === b.mode && a.fit === b.fit;
+}
+
+/** The other-mode version of `bg`, when the two name each other and may be paired. */
+export function partnerOf(list: readonly CustomBackground[], bg: CustomBackground): CustomBackground | undefined {
+  if (bg.pair === undefined) return undefined;
+  const partner = list.find((other) => other.id === bg.pair);
+  return partner && partner.pair === bg.id && canPair(bg, partner) ? partner : undefined;
+}
+
+/**
+ * The image to show in each mode for the selected background: the image
+ * itself in its own mode, its partner in the other. A mode with neither
+ * shows no image. Undefined when the selection is not an added image.
+ */
+export function customForModes(
+  settings: Pick<HomeCardsSettings, "background" | "customBackgrounds">
+): { light?: CustomBackground; dark?: CustomBackground } | undefined {
+  const chosen = selectedCustom(settings);
+  if (!chosen) return undefined;
+  if (chosen.mode === "both") return { light: chosen, dark: chosen };
+  const partner = partnerOf(settings.customBackgrounds, chosen);
+  return chosen.mode === "light" ? { light: chosen, dark: partner } : { light: partner, dark: chosen };
+}
+
+/**
+ * Make `partnerId` the other-mode version of the image `id`, or unpair it
+ * when `partnerId` is undefined. Earlier partners of either image are
+ * released, so a pair always names each other. Returns false, changing
+ * nothing, when the two cannot be paired.
+ */
+export function setPartner(list: CustomBackground[], id: string, partnerId: string | undefined): boolean {
+  const bg = list.find((b) => b.id === id);
+  if (!bg) return false;
+  const partner = partnerId === undefined ? undefined : list.find((b) => b.id === partnerId);
+  if (partnerId !== undefined && (!partner || !canPair(bg, partner))) return false;
+  const release = (b: CustomBackground) => {
+    const old = b.pair === undefined ? undefined : list.find((o) => o.id === b.pair);
+    if (old?.pair === b.id) delete old.pair;
+    delete b.pair;
+  };
+  release(bg);
+  if (partner) {
+    release(partner);
+    bg.pair = partner.id;
+    partner.pair = bg.id;
+  }
+  return true;
 }
 
 /** The formats Home Cards reads. SVG is left out: it can carry script. */

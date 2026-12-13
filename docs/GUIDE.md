@@ -161,6 +161,8 @@ Turn either plugin off, and these extras step aside while both plugins keep work
 
 With the [Typify](https://community.obsidian.md/plugins/typify) plugin, set **Cards → Default card design → Picture stand-in** to **Icon from Typify**. The note type supplies the icon when a card has no picture. Home Cards reads Typify's settings file only while this option is on. Without Typify, the glyph falls back to each note's initial.
 
+To give notes without a picture one of your own instead, set **Picture stand-in** to **Picture from a folder** and choose a folder of images under **Stand-in pictures**. Each note without a picture shows one of them, always the same one for the same note. A note's own pictures always come first. The images are yours and stay in your vault; Home Cards ships none.
+
 ## Settings
 
 You can find every setting with Obsidian's settings search.

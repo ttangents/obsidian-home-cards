@@ -4,7 +4,7 @@
  * and never load anything until a card actually needs the fallback.
  */
 
-import type { App, CachedMetadata, ReferenceCache, TFile } from "obsidian";
+import type { App, CachedMetadata, ReferenceCache, TAbstractFile, TFile } from "obsidian";
 import { propertyValue } from "./conditions";
 import { asStringList, firstValue, splitList } from "./values";
 
@@ -259,4 +259,45 @@ async function webEmbedCandidates(
     seen.add(url);
     return true;
   });
+}
+
+/**
+ * Which of `count` stand-in pictures a note gets: the same one every time
+ * for the same path, spread evenly over the folder (FNV-1a hash).
+ */
+export function standInIndex(path: string, count: number): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < path.length; i++) {
+    hash ^= path.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0) % count;
+}
+
+/**
+ * The stand-in pictures in `folder` and its subfolders, in path order,
+ * for cards whose notes have no picture. Empty for a blank or missing folder.
+ */
+export function standInPictures(app: App, folder: string): (file: TFile) => CardPicture | undefined {
+  const root = folder ? app.vault.getFolderByPath(folder) : null;
+  const files: TFile[] = [];
+  const walk = (node: TAbstractFile) => {
+    if ("children" in node && Array.isArray(node.children)) {
+      for (const child of node.children as TAbstractFile[]) walk(child);
+    } else if (IMAGE_FILE.test(node.path)) {
+      const image = app.vault.getFileByPath(node.path);
+      if (image) files.push(image);
+    }
+  };
+  if (root) walk(root);
+  files.sort((a, b) => a.path.localeCompare(b.path));
+  if (!files.length) return () => undefined;
+  return (file) => {
+    const image = files[standInIndex(file.path, files.length)];
+    return {
+      url: app.vault.getResourcePath(image),
+      cacheKey: `${image.stat.mtime}:${image.path}`,
+      whole: /\.svg$/i.test(image.path),
+    };
+  };
 }

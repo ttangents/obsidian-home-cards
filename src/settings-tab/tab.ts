@@ -20,6 +20,7 @@ import { chooseImage, type BackgroundStore } from "../render/backgrounds";
 import type { PageActions } from "../render/page-actions";
 import { renderBackgroundPicker } from "../render/swatches";
 import { partnerOf, setPartner } from "../settings/custom-background";
+import { normalizeFolderPath } from "../settings/folders";
 import { cardDefaultsOf, newCardSection } from "../settings/normalize";
 import { scopeSummary } from "../settings/pages";
 import {
@@ -67,7 +68,7 @@ const TEXT_RULES: Partial<Record<ScalarKey, (typed: string) => string>> = {
 
 /** The glyph dropdown stands for two stored flags. */
 const GLYPH = "glyph";
-const GLYPH_OPTIONS = { letter: "Note initial", typify: "Icon from Typify" };
+const GLYPH_OPTIONS = { letter: "Note initial", typify: "Icon from Typify", folder: "Picture from a folder" };
 const DEFAULT_DESIGN = "defaultCardDesign";
 const DEFAULT_SUMMARY_LINES = "defaultCardSummaryLines";
 const SUMMARY_LINES = Object.fromEntries(Array.from({ length: LIMITS.dekLines.max + 1 }, (_, lines) =>
@@ -111,7 +112,7 @@ export class HomeCardsSettingTab extends PluginSettingTab {
 
   getControlValue(key: string): unknown {
     const s = this.store.settings;
-    if (key === GLYPH) return s.showGlyph && s.typifyIcons ? "typify" : "letter";
+    if (key === GLYPH) return s.standInFromFolder ? "folder" : s.showGlyph && s.typifyIcons ? "typify" : "letter";
     if (key === DEFAULT_DESIGN) return cardDefaultsOf(s).design;
     if (key === DEFAULT_SUMMARY_LINES) return String(cardDefaultsOf(s).summaryLines);
     if (key === "defaultView") return s.defaultView === "list" || s.defaultView === "rows" ? "rows" : "grid";
@@ -122,9 +123,13 @@ export class HomeCardsSettingTab extends PluginSettingTab {
   setControlValue(key: string, value: unknown): void {
     const s = this.store.settings;
     if (key === GLYPH) {
-      if (value !== "letter" && value !== "typify") return;
+      if (value !== "letter" && value !== "typify" && value !== "folder") return;
       s.showGlyph = true;
       s.typifyIcons = value === "typify";
+      s.standInFromFolder = value === "folder";
+    } else if (key === "standInFolder") {
+      if (typeof value !== "string") return;
+      s.standInFolder = normalizeFolderPath(value);
     } else if (key === DEFAULT_DESIGN) {
       if (!isChoice(CARD_DESIGNS, value)) return;
       s.cardDefaults = { ...cardDefaultsOf(s), design: value };
@@ -388,8 +393,14 @@ export class HomeCardsSettingTab extends PluginSettingTab {
             },
             {
               name: "Picture stand-in",
-              desc: "Show the note's initial when a picture is missing, or its type icon if Typify supplies one.",
+              desc: "When a note has no picture, show its initial, its type icon if Typify supplies one, or a picture from a folder you choose.",
               control: { type: "dropdown", key: GLYPH, options: GLYPH_OPTIONS },
+            },
+            {
+              name: "Stand-in pictures",
+              desc: "A note without a picture shows one from this folder, the same one each time. With the folder empty, it shows the note's initial.",
+              control: { type: "folder", key: "standInFolder", placeholder: "Folder of pictures" },
+              visible: () => s.standInFromFolder,
             },
             {
               name: "Type label",

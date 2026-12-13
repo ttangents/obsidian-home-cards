@@ -28,7 +28,7 @@ import {
 import { baseFields } from "../compose/base-fields";
 import { basesCardDesign, basesDesignMenu, basesFoldKey, toggleFold, viewOptions } from "../compose/bases-options";
 import { BatchLoader } from "../compose/batches";
-import { cardPictureSelection } from "../compose/images";
+import { cardPictureSelection, standInPictures } from "../compose/images";
 import { buildCard, type CardContext, type CardItem } from "../compose/card";
 import type { PictureShapes } from "../compose/picture-shapes";
 import type { DekCache } from "../compose/dek-cache";
@@ -136,6 +136,7 @@ class HomeCardsBasesView extends BasesView {
     const options = viewOptions(this.config);
     const pictures = options.imageProperty ?? settings.imageProperties;
     const design = basesCardDesign(this.config, settings);
+    const standIns = settings.standInFromFolder ? standInPictures(app, settings.standInFolder) : undefined;
 
     // No dek source: deks stay null and fill in on scroll.
     const ctx: CardContext = {
@@ -149,6 +150,7 @@ class HomeCardsBasesView extends BasesView {
       pictures: (file, cache) => cardPictureSelection(app, file, cache, pictures, {
         includeEmbeds: design.picture === "automatic", webImages: settings.webImages === true,
       }),
+      fallbackPicture: standIns,
       icons: await services.icons.for(settings),
     };
     // A newer render may have started while the icons loaded.

@@ -57,3 +57,18 @@ test("tags off yields none", async () => {
   const settings = { ...defaultSettings(), showTags: false };
   assert.deepEqual((await buildCard(ctx({ settings }), v.file("n.md"))).tags, []);
 });
+
+test("a note with no picture takes the stand-in; one with a picture keeps its own", async () => {
+  const standIn = { url: "app://stand-in.png", cacheKey: "1:Stand-ins/a.png", whole: false };
+  const own = { url: "app://own.png", cacheKey: "1:own.png", whole: false };
+  const base = { image: "cover" as const, fallbackPicture: () => standIn };
+  const bare = await buildCard(ctx({ ...base, pictures: () => ({ pictures: [] }) }), v.file("n.md"));
+  assert.equal(bare.fallbackPicture, standIn);
+  assert.equal(bare.image, standIn.url);
+  assert.equal(bare.imageMode, "cover");
+  const pictured = await buildCard(ctx({ ...base, pictures: () => ({ pictures: [own] }) }), v.file("n.md"));
+  assert.equal(pictured.fallbackPicture, undefined);
+  assert.equal(pictured.image, own.url);
+  const noSlot = await buildCard(ctx({ ...base, image: "none", pictures: () => ({ pictures: [] }) }), v.file("n.md"));
+  assert.equal(noSlot.fallbackPicture, undefined, "a section without pictures shows none");
+});

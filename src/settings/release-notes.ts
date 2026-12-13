@@ -68,6 +68,15 @@ export const RECENT_RELEASES = 5;
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: "1.43.0",
+    date: "2026-12-13",
+    headline: "Give notes without a picture one from a folder of your own.",
+    announce: false,
+    new: [
+      "Set Picture stand-in to Picture from a folder and choose a folder of images. A note without a picture shows one of them, always the same one for that note, in place of its initial.",
+    ],
+  },
+  {
     version: "1.42.0",
     date: "2026-12-13",
     headline: "Pair a light and a dark version of your own backgrounds.",

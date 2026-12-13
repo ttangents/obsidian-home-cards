@@ -7,7 +7,7 @@
 import type { App } from "obsidian";
 import type { HomeCardsSettings, SectionConfig } from "../settings/schema";
 import { cardImageOf, sectionCardDesign } from "../settings/normalize";
-import { cardPictureSelection } from "./images";
+import { cardPictureSelection, standInPictures } from "./images";
 import { buildCard, type CardContext, type CardItem, type DekSource } from "./card";
 import { rankSection, type Ranked } from "./rank";
 import type { ActivityFacts } from "./activity";
@@ -134,6 +134,8 @@ export async function composePage(
     return more;
   });
 
+  // Listed once per compose: each card then picks its own stand-in.
+  const standIns = settings.standInFromFolder ? standInPictures(app, settings.standInFolder) : undefined;
   const composed = await Promise.all(
     ranked.map(async ({ cfg, picked, claimed }, i) => {
       const design = sectionCardDesign(cfg, settings);
@@ -148,6 +150,7 @@ export async function composePage(
         pictures: (f, cache) => cardPictureSelection(app, f, cache, settings.imageProperties, {
           includeEmbeds: design.picture === "automatic", webImages: settings.webImages === true,
         }),
+        fallbackPicture: standIns,
         icons,
         deks,
       };

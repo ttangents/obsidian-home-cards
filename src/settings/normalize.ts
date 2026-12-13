@@ -475,6 +475,8 @@ function readSettings(r: Raw): Omit<HomeCardsSettings, "version" | "sections" | 
     typeProperty: str(r.typeProperty, d.typeProperty).trim() || d.typeProperty,
     showGlyph: bool(r.showGlyph, d.showGlyph),
     typifyIcons: bool(r.typifyIcons, d.typifyIcons),
+    standInFromFolder: bool(r.standInFromFolder, d.standInFromFolder),
+    standInFolder: normalizeFolderPath(str(r.standInFolder, d.standInFolder)),
     showRubric: bool(r.showRubric, d.showRubric),
     showTags: bool(r.showTags, d.showTags),
     maxTags: int(r.maxTags, d.maxTags, LIMITS.maxTags),

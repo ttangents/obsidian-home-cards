@@ -514,6 +514,13 @@ export interface HomeCardsSettings {
   typeProperty: string;
   showGlyph: boolean;
   typifyIcons: boolean;
+  /**
+   * A card whose note has no picture shows a picture from `standInFolder`,
+   * the same one each time for the same note, instead of its initial.
+   */
+  standInFromFolder: boolean;
+  /** Vault folder of stand-in pictures; blank or empty falls back to the initial. */
+  standInFolder: string;
   showRubric: boolean;
   showTags: boolean;
   maxTags: number;
@@ -655,6 +662,8 @@ export function defaultSettings(): HomeCardsSettings {
     typeProperty: "type",
     showGlyph: true,
     typifyIcons: false,
+    standInFromFolder: false,
+    standInFolder: "",
     showRubric: true,
     showTags: true,
     maxTags: 3,

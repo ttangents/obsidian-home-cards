@@ -7,7 +7,7 @@ import type { CachedMetadata, TFile } from "obsidian";
 import type { CardImage, HomeCardsSettings, SectionCardDesign } from "../settings/schema";
 import type { CardField } from "./base-fields";
 import { fieldLabel, fieldValue } from "./conditions";
-import { pictureStandIn, type CardPictureSelection, type PictureStandIn } from "./images";
+import { pictureStandIn, type CardPicture, type CardPictureSelection, type PictureStandIn } from "./images";
 import { formatField, projectFields } from "./projection";
 import { tagsOf } from "./scope";
 import { cleanTitle } from "./text";
@@ -41,6 +41,8 @@ export interface CardItem extends CardPictureSelection {
   /** First picture known when the card is composed, before any deferred embeds. */
   image: string | null;
   standIn?: PictureStandIn;
+  /** A picture from the stand-in folder, tried after every picture of the note's own. */
+  fallbackPicture?: CardPicture;
   imageMode: CardImage;
   /**
    * What the section shows for images, whether or not this note has one.
@@ -72,6 +74,8 @@ export interface CardContext {
   imageUrl?: (file: TFile, cache: CachedMetadata | null) => string | null;
   /** Ordered vault pictures and the optional web fallback. */
   pictures?: (file: TFile, cache: CachedMetadata | null) => CardPictureSelection;
+  /** A stand-in picture for a note with none of its own; see standInPictures. */
+  fallbackPicture?: (file: TFile) => CardPicture | undefined;
   /** Typify icons by lowercase type; empty when the feature is off. */
   icons: ReadonlyMap<string, string>;
   /** Omit to leave deks `null` for the renderer to fill lazily. */
@@ -126,7 +130,8 @@ export async function buildCard(ctx: CardContext, file: TFile, lead?: string): P
   const legacyUrl = pictureSlot && !ctx.pictures ? ctx.imageUrl?.(file, cache) : null;
   const selection = pictureSlot ? ctx.pictures?.(file, cache) : undefined;
   const pictures = selection?.pictures ?? (legacyUrl ? [{ url: legacyUrl, whole: false }] : []);
-  const image = pictures[0]?.url ?? null;
+  const fallbackPicture = pictureSlot && !pictures.length ? ctx.fallbackPicture?.(file) : undefined;
+  const image = pictures[0]?.url ?? fallbackPicture?.url ?? null;
 
   return {
     file,
@@ -144,6 +149,7 @@ export async function buildCard(ctx: CardContext, file: TFile, lead?: string): P
     image,
     pictures,
     readWebEmbeds: selection?.readWebEmbeds,
+    fallbackPicture,
     standIn: pictureSlot ? pictureStandIn(cache) : undefined,
     imageMode: image ? ctx.image : "none",
     imageSlot: pictureSlot ? ctx.image : "none",

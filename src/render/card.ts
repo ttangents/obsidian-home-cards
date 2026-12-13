@@ -74,23 +74,34 @@ function renderImage(
   anchor: HTMLElement, card: CardItem, opts: CardOptions, mount: () => HTMLImageElement, onExhausted: () => void,
   onShape?: (ratio: number) => void
 ): void {
-  if (!card.pictures.length && !card.readWebEmbeds) return;
+  if (!card.pictures.length && !card.readWebEmbeds && !card.fallbackPicture) return;
   const loader = opts.pictureLoader;
   let pictures = card.pictures.values();
   let read = card.readWebEmbeds;
+  // The stand-in folder's picture comes last, once the note's own are spent.
+  let fallback = card.fallbackPicture;
   let image: HTMLImageElement | undefined;
   const canLoadWeb = () => opts.canLoadWebPictures?.() === true;
   const defer = (target: HTMLElement, request: () => void) => {
     if (loader) loader.defer(target, request);
     else request();
   };
+  const fallBack = (): boolean => {
+    const candidate = fallback;
+    if (!candidate) return false;
+    fallback = undefined;
+    start(candidate);
+    return true;
+  };
   const exhausted = () => {
+    if (fallBack()) return;
     if (!image) return;
     image.remove();
     onExhausted();
   };
   const start = (candidate: CardPicture) => {
     if (candidate.web && !canLoadWeb()) {
+      if (fallBack()) return;
       if (image) exhausted();
       else onExhausted();
       return;
@@ -172,7 +183,7 @@ function standIn(parent: HTMLElement, card: CardItem, cls: string): HTMLElement 
 
 function renderMedia(head: HTMLElement, card: CardItem, opts: CardOptions): void {
   const showTile = () => standIn(head, card, "hc-thumb is-tile");
-  const tile = card.pictures.length ? undefined : showTile();
+  const tile = card.pictures.length || card.fallbackPicture ? undefined : showTile();
   renderImage(head, card, opts, () => {
     tile?.remove();
     return pictureImage(head, "hc-thumb", opts);
@@ -336,14 +347,14 @@ function renderCover(el: HTMLElement, card: CardItem, design: "cover" | "poster"
     tile = standIn(target, card, "hc-cover-stand-in");
   };
 
-  if (!card.pictures.length && design === "cover") missing();
+  if (!card.pictures.length && !card.fallbackPicture && design === "cover") missing();
   renderImage(el, card, opts, () => {
     const target = frame();
     tile?.remove();
     target.removeClass("is-placeholder");
     el.removeClass("has-cover-placeholder");
     started = true;
-    const ratio = opts.pictureShapes?.get(card.pictures[0]?.cacheKey);
+    const ratio = opts.pictureShapes?.get((card.pictures[0] ?? card.fallbackPicture)?.cacheKey);
     if (ratio !== undefined) applyShape(ratio);
     return pictureImage(target, "", opts);
   }, missing, applyShape);

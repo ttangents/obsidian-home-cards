@@ -15,18 +15,25 @@ import {
   ApiProvider,
   cssSafeUrl,
   HOME_CARDS_API_VERSION,
+  HOME_CARDS_API_VERSIONS,
   HOME_CARDS_EVENTS,
+  imageSources,
   imagesKey,
   listBackgrounds,
+  listPairedBackgrounds,
   type ApiBackground,
+  type LentSources,
 } from "../src/compose/provider";
+import type { CustomBackground } from "../src/settings/schema";
 import { BACKGROUNDS, PATTERN_VEILS } from "../src/settings/schema";
 
 const contract = JSON.parse(readFileSync("test/contract/home-cards-api.json", "utf8")) as {
   version: number;
+  versions: number[];
   events: Record<string, string>;
   methods: string[];
   background: string[];
+  backgroundV2: string[];
 };
 
 /** The check Pagewise 0.39.0 applies to every image URL before it paints it. */
@@ -53,11 +60,15 @@ class FakeBus implements EventBus {
 const SAMPLE: ApiBackground[] = [
   { id: "dots", label: "Dots", light: "data:image/webp;base64,AAAA", dark: "data:image/webp;base64,BBBB", veil: { light: 0.8, dark: 0.7 } },
 ];
+const SAMPLE_SOURCES: LentSources = {
+  patterns: [{ id: "dots", label: "Dots", tiles: { light: "data:image/webp;base64,AAAA", dark: "data:image/webp;base64,BBBB" }, veil: { light: 80, dark: 70 } }],
+  images: [],
+};
 
 /** Home Cards' plugin lifecycle around the provider, as main.ts runs it. */
-function homeCards(bus: FakeBus, list: () => ApiBackground[] = () => SAMPLE) {
+function homeCards(bus: FakeBus, sources: () => LentSources = () => SAMPLE_SOURCES) {
   const refs: EventRef[] = [];
-  const provider = new ApiProvider(bus, list, () => {});
+  const provider = new ApiProvider(bus, sources, () => {});
   return {
     provider,
     load() {
@@ -75,15 +86,21 @@ function homeCards(bus: FakeBus, list: () => ApiBackground[] = () => SAMPLE) {
 
 /** A consumer in the shape of Pagewise's partners/homeCards.ts: listens first, then asks. */
 function consumer(bus: FakeBus) {
-  const seen = { api: null as { version: number; backgrounds(): ApiBackground[] } | null, readies: 0, changes: 0 };
+  const seen = {
+    api: null as { version: number; backgrounds(): ApiBackground[] } | null,
+    apiV2: null as unknown,
+    readies: 0,
+    changes: 0,
+  };
   const refs: EventRef[] = [];
   return {
     seen,
     load() {
       refs.push(
-        bus.on(HOME_CARDS_EVENTS.ready, (v1) => {
+        bus.on(HOME_CARDS_EVENTS.ready, (v1, v2) => {
           seen.readies += 1;
           seen.api = v1 as typeof seen.api;
+          seen.apiV2 = v2;
         }),
         bus.on(HOME_CARDS_EVENTS.unload, () => {
           seen.api = null;
@@ -100,15 +117,23 @@ function consumer(bus: FakeBus) {
   };
 }
 
-test("the constants and the frozen API match the checked-in contract", () => {
+test("the constants and the frozen APIs match the checked-in contract", () => {
   assert.equal(HOME_CARDS_API_VERSION, contract.version);
+  assert.deepEqual([...HOME_CARDS_API_VERSIONS], contract.versions);
   assert.deepEqual(HOME_CARDS_EVENTS, contract.events);
-  const { api } = new ApiProvider(new FakeBus(), () => SAMPLE);
-  assert.ok(Object.isFrozen(api));
-  assert.equal(api.version, contract.version);
-  assert.deepEqual(Object.keys(api).filter((k) => k !== "version").sort(), [...contract.methods].sort());
-  for (const name of contract.methods) assert.equal(typeof (api as unknown as Record<string, unknown>)[name], "function");
-  for (const entry of api.backgrounds()) assert.deepEqual(Object.keys(entry).sort(), [...contract.background].sort());
+  const provider = new ApiProvider(new FakeBus(), () => SAMPLE_SOURCES);
+  const served = [
+    { api: provider.api, version: 1, fields: contract.background },
+    { api: provider.apiV2, version: 2, fields: contract.backgroundV2 },
+  ];
+  for (const { api, version, fields } of served) {
+    assert.ok(Object.isFrozen(api));
+    assert.equal(api.version, version);
+    assert.deepEqual(Object.keys(api).filter((k) => k !== "version").sort(), [...contract.methods].sort());
+    for (const name of contract.methods) assert.equal(typeof (api as unknown as Record<string, unknown>)[name], "function");
+    for (const entry of api.backgrounds()) assert.deepEqual(Object.keys(entry).sort(), [...fields].sort());
+  }
+  assert.deepEqual(provider.api.backgrounds(), SAMPLE, "version 1 lends the pattern exactly as before");
 });
 
 test("the provider loads first: a consumer's request gets the API", () => {
@@ -119,6 +144,7 @@ test("the provider loads first: a consumer's request gets the API", () => {
   const pw = consumer(bus);
   pw.load();
   assert.equal(pw.seen.api, hc.provider.api);
+  assert.equal(pw.seen.apiV2, hc.provider.apiV2, "version 2 rides as the second argument");
   assert.deepEqual(pw.seen.api?.backgrounds(), SAMPLE);
 });
 
@@ -160,6 +186,7 @@ test("unload goes out first and leaves the API inert", () => {
   hc.unload();
   assert.equal(pw.seen.api, null);
   assert.deepEqual(held?.backgrounds(), [], "an API kept after unload lists nothing");
+  assert.deepEqual(hc.provider.apiV2.backgrounds(), [], "version 2 is inert too");
   const readies = pw.seen.readies;
   bus.trigger(HOME_CARDS_EVENTS.request);
   assert.equal(pw.seen.readies, readies, "no answer after unload");
@@ -221,6 +248,7 @@ test("a failing list costs only the list", () => {
   }, (message) => warnings.push(message));
   assert.deepEqual(provider.api.backgrounds(), []);
   assert.deepEqual(provider.api.backgrounds(), []);
+  assert.deepEqual(provider.apiV2.backgrounds(), []);
   assert.equal(warnings.length, 1, "one warning");
 });
 
@@ -278,4 +306,74 @@ test("the image key changes with what Pagewise shows, and only with it", () => {
   assert.notEqual(imagesKey([a]), imagesKey([{ ...a, label: "B" }]));
   assert.notEqual(imagesKey([a]), imagesKey([{ ...a, fade: 50 }]));
   assert.notEqual(imagesKey([a]), imagesKey([]));
+});
+
+
+/** An added image as the settings store it. */
+const stored = (id: string, label: string, mode: CustomBackground["mode"], pair?: string, fade = 20): CustomBackground => ({
+  id, label, file: `${id}.webp`, fit: "pattern", width: 800, fade, mode, ...(pair ? { pair } : {}),
+});
+
+test("version 2 lends a light and dark pair as one background that follows the theme", () => {
+  const light = { id: "custom-l", label: "Scallop day", url: "app://x/l", fade: 20, mode: "light" as const, pair: "custom-d" };
+  const both = { id: "custom-b", label: "Desk", url: "app://x/b", fade: 75, mode: "both" as const };
+  const dark = { id: "custom-d", label: "Scallop night", url: "app://x/d", fade: 40, mode: "dark" as const, pair: "custom-l" };
+  for (const order of [[light, both, dark], [dark, both, light]]) {
+    const list = listPairedBackgrounds([], order);
+    assert.deepEqual(list, [
+      { id: "custom-l", label: "Scallop day", light: "app://x/l", dark: "app://x/d", veil: { light: 0.2, dark: 0.4 }, ids: ["custom-l", "custom-d"] },
+      { id: "custom-b", label: "Desk", light: "app://x/b", dark: "app://x/b", veil: { light: 0.75, dark: 0.75 }, ids: ["custom-b"] },
+    ], "with either image first, the pair leads, with the light image's id and label");
+  }
+});
+
+test("version 1 still lends every image on its own, the same for both themes", () => {
+  const images = [
+    { id: "custom-l", label: "Scallop day", url: "app://x/l", fade: 20, mode: "light" as const, pair: "custom-d" },
+    { id: "custom-d", label: "Scallop night", url: "app://x/d", fade: 40, mode: "dark" as const, pair: "custom-l" },
+  ];
+  assert.deepEqual(listBackgrounds([], images), [
+    { id: "custom-l", label: "Scallop day", light: "app://x/l", dark: "app://x/l", veil: { light: 0.2, dark: 0.2 } },
+    { id: "custom-d", label: "Scallop night", light: "app://x/d", dark: "app://x/d", veil: { light: 0.4, dark: 0.4 } },
+  ]);
+});
+
+test("an image for one mode without a true partner is lent alone in version 2", () => {
+  const l = { id: "custom-l", label: "L", url: "app://x/l", fade: 20, mode: "light" as const };
+  const alone = (id: string, label: string, url: string, veil: number) =>
+    ({ id, label, light: url, dark: url, veil: { light: veil, dark: veil }, ids: [id] });
+  const cases = [
+    { why: "its partner is gone", images: [{ ...l, pair: "custom-gone" }] },
+    { why: "its partner is for the same mode", images: [{ ...l, pair: "custom-m" }, { id: "custom-m", label: "M", url: "app://x/m", fade: 30, mode: "light" as const, pair: "custom-l" }] },
+    { why: "its partner does not name it back", images: [{ ...l, pair: "custom-d" }, { id: "custom-d", label: "D", url: "app://x/d", fade: 30, mode: "dark" as const }] },
+  ];
+  for (const { why, images } of cases) {
+    const expected = images.map((i) => alone(i.id, i.label, i.url, i.fade / 100));
+    assert.deepEqual(listPairedBackgrounds([], images), expected, why);
+  }
+});
+
+test("the lent images carry the partner the settings confirm, and no other", () => {
+  const list = [
+    stored("custom-l", "Day", "light", "custom-d"),
+    stored("custom-d", "Night", "dark", "custom-l"),
+    stored("custom-x", "Lone", "light", "custom-gone"),
+  ];
+  const url = (bg: CustomBackground) => `app://x/${bg.file}`;
+  assert.deepEqual(imageSources(list, url).map(({ id, mode, pair }) => ({ id, mode, pair })), [
+    { id: "custom-l", mode: "light", pair: "custom-d" },
+    { id: "custom-d", mode: "dark", pair: "custom-l" },
+    { id: "custom-x", mode: "light", pair: undefined },
+  ]);
+  const unpairable = [stored("custom-l", "Day", "light", "custom-d"), { ...stored("custom-d", "Night", "dark", "custom-l"), fit: "picture" as const }];
+  assert.ok(imageSources(unpairable, url).every((image) => image.pair === undefined), "a pair of different fits is not a pair");
+});
+
+test("re-pairing changes the image key, the lent list, and tells partners", () => {
+  const paired = [stored("custom-l", "Day", "light", "custom-d"), stored("custom-d", "Night", "dark", "custom-l")];
+  const parted = [stored("custom-l", "Day", "light"), stored("custom-d", "Night", "dark")];
+  const url = (bg: CustomBackground) => `app://x/${bg.file}`;
+  assert.notDeepEqual(listPairedBackgrounds([], imageSources(paired, url)), listPairedBackgrounds([], imageSources(parted, url)));
+  assert.notEqual(imagesKey(paired), imagesKey(parted));
+  assert.notEqual(imagesKey(paired), imagesKey(paired.map((bg) => ({ ...bg, mode: "both" as const }))));
 });

@@ -20,7 +20,7 @@ import { OpenHistory } from "./compose/open-history";
 import { asPagewiseApi, notePageButton, PAGEWISE_EVENTS } from "./compose/pagewise";
 import { connectPartner } from "./compose/partner";
 import { PictureShapes } from "./compose/picture-shapes";
-import { ApiProvider, imagesKey, listBackgrounds, type ApiBackground } from "./compose/provider";
+import { ApiProvider, imageSources, imagesKey, type LentSources } from "./compose/provider";
 import { asRelateApi, RELATE_EVENTS, type RelateApi, type RelateStatus, type SearchOptions } from "./compose/relate";
 import type { MarkActions } from "./render/actions";
 import { BackgroundStore } from "./render/backgrounds";
@@ -148,7 +148,7 @@ export default class HomeCardsPlugin extends Plugin {
   private readonly backgrounds = BackgroundStore.forPlugin(this.app, this.manifest);
 
   /** Home Cards' own API: the backgrounds it lends to other plugins (compose/provider.ts). */
-  private readonly provider = new ApiProvider(this.app.workspace, () => this.lentBackgrounds());
+  private readonly provider = new ApiProvider(this.app.workspace, () => this.lentSources());
 
   /** The added images as last lent, so a change to them fires `home-cards:changed`. */
   private lentImages = "";
@@ -531,22 +531,17 @@ export default class HomeCardsPlugin extends Plugin {
 
   // ------------------------------------------------------- the provider API
 
-  /** What `backgrounds()` returns: the built-in patterns, then the added images, in the picker's order. */
-  private lentBackgrounds(): ApiBackground[] {
-    return listBackgrounds(
-      BACKGROUNDS.filter((bg) => bg.id !== "plain").map((bg) => ({
+  /** What the APIs lend: the built-in patterns, then the added images, in the picker's order. */
+  private lentSources(): LentSources {
+    return {
+      patterns: BACKGROUNDS.filter((bg) => bg.id !== "plain").map((bg) => ({
         id: bg.id,
         label: bg.label,
         tiles: TILES[bg.id],
         veil: PATTERN_VEILS[bg.id],
       })),
-      this.store.settings.customBackgrounds.map((bg) => ({
-        id: bg.id,
-        label: bg.label,
-        url: this.backgrounds.url(bg),
-        fade: bg.fade,
-      }))
-    );
+      images: imageSources(this.store.settings.customBackgrounds, (bg) => this.backgrounds.url(bg)),
+    };
   }
 
   /** Tell partners when the reader added, removed, renamed or refaded an image. */

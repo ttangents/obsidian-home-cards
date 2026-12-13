@@ -10,12 +10,14 @@ Home Cards talks through four workspace events:
 
 | Event | Who sends it | What it carries |
 |---|---|---|
-| `home-cards:ready` | Home Cards, once Obsidian's layout is ready, and again whenever asked | The API object for version 1 |
+| `home-cards:ready` | Home Cards, once Obsidian's layout is ready, and again whenever asked | The API object for version 1, then the one for version 2 (Home Cards 1.44.0 and later) |
 | `home-cards:request` | Your plugin, to ask Home Cards to send `home-cards:ready` again | Nothing |
 | `home-cards:unload` | Home Cards, first thing when it unloads | Nothing |
-| `home-cards:changed` | Home Cards, when the reader adds, removes or renames a picture, or changes its fade | Nothing |
+| `home-cards:changed` | Home Cards, when the reader adds, removes or renames a picture, or changes its fade, its mode or its partner | Nothing |
 
 Listen first, then ask. That way the two plugins connect whichever one loads first.
+
+Use version 2 when Home Cards sends it, and fall back to version 1 for older Home Cards. The example below reads version 1; [Version 2](#version-2-pairs-of-pictures) shows what changes.
 
 ## Connect in a few lines
 
@@ -82,7 +84,7 @@ export default class MyPlugin extends Plugin {
 
 `backgrounds()` returns a fresh list each time you call it. The thirteen built-in patterns come first, then every picture the reader added, in the same order as Home Cards' own picker. Plain isn't in the list, because plain is just no background at all.
 
-Each entry looks like this:
+Version 1 lists every picture on its own. Each entry looks like this:
 
 | Field | What it holds |
 |---|---|
@@ -90,6 +92,26 @@ Each entry looks like this:
 | `label` | The name Home Cards shows in its picker, such as "Diamonds" |
 | `light`, `dark` | The image for light themes and for dark themes. Patterns come as `data:image/webp` URLs. Pictures come as `app://` URLs, the same for both themes. |
 | `veil.light`, `veil.dark` | How much of the theme's background Home Cards lays over the image, from 0 to 1, so the pattern stays gentle behind the content |
+
+### Version 2: pairs of pictures
+
+A reader can set a picture for light mode only or dark mode only, and pair it with a picture for the other mode. Version 1 lists the two pictures of a pair separately, each the same for both themes. Version 2 lists a pair once, so your menu offers it once and your page switches pictures with the theme.
+
+A version 2 entry has every version 1 field, plus `ids`:
+
+| Field | What it holds |
+|---|---|
+| `id`, `label` | For a pair, the light picture's id and name |
+| `light`, `dark` | For a pair, the light picture and the dark picture, each with its own `veil` value |
+| `ids` | Every id that picks this entry, its own `id` first. A pair lists both pictures' ids. |
+
+The pair stands in the list where the first of its two pictures stands. If your plugin stored a dark picture's id under version 1, look it up in `ids` to find its pair. A picture set for one mode without a partner comes on its own, the same for both themes, as in version 1.
+
+To read version 2, take the second argument of `home-cards:ready`:
+
+```ts
+this.registerEvent(bus.on("home-cards:ready", (v1: unknown, v2: unknown) => this.attach(isVersion2(v2) ? v2 : v1)));
+```
 
 The URLs are safe to drop straight into CSS. Home Cards escapes quotes, parentheses, backslashes and spaces in them, so a vault named "Notes (work)" works fine.
 
@@ -128,12 +150,12 @@ Want the pattern quieter than Home Cards draws it? Raise the veil. Pagewise draw
 
 ## Home Cards' promises
 
-For version 1:
+For versions 1 and 2:
 
-1. Home Cards freezes the API object, and every `home-cards:ready` carries the same object until Home Cards reloads. If you already hold it, you can skip setting up again.
+1. Home Cards freezes each API object, and every `home-cards:ready` carries the same objects until Home Cards reloads. If you already hold it, you can skip setting up again.
 2. `backgrounds()` never throws. If listing fails, it logs one warning and returns an empty list.
 3. After `home-cards:unload`, the object you hold returns an empty list, and Home Cards sends no more events from it.
-4. Version 1 only grows, by optional additions. A change that could break you would arrive as version 2, next to version 1.
+4. Each version only grows, by optional additions. A change that could break you arrives as a new version, next to the ones before it, as version 2 arrived next to version 1.
 
 ## Try it out
 

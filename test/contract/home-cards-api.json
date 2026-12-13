@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "versions": [1, 2],
   "events": {
     "ready": "home-cards:ready",
     "request": "home-cards:request",
@@ -7,5 +8,6 @@
     "changed": "home-cards:changed"
   },
   "methods": ["backgrounds"],
-  "background": ["id", "label", "light", "dark", "veil"]
+  "background": ["id", "label", "light", "dark", "veil"],
+  "backgroundV2": ["id", "label", "light", "dark", "veil", "ids"]
 }

@@ -340,7 +340,7 @@ export class SectionModal extends Modal {
     const fit = new Setting(details).setName("Picture fit");
     const shape = new Setting(details).setName("Frame shape");
     const without = new Setting(details).setName("Cards without a picture")
-      .setDesc("A stand-in is a picture from your stand-in folder. Without one, covers show the note's icon and posters show text.");
+      .setDesc("A stand-in is a picture from your stand-in folder. Without one, covers show the note's icon or initial and posters show text.");
     const byline = new Setting(details).setName("Under the title");
     const fields = new Setting(details).setName("Properties shown").setDesc("In the order shown on the card.");
     const lines = new Setting(details).setName("Summary lines");

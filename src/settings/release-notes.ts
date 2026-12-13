@@ -68,6 +68,15 @@ export const RECENT_RELEASES = 5;
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: "1.40.2",
+    date: "2026-12-13",
+    headline: "Pictures in Staggered columns take their own shape the first time they show.",
+    announce: false,
+    fixed: [
+      "In Staggered columns, and on cards that show the whole picture, a card takes its picture's shape as soon as the picture loads. Before, a picture seen for the first time kept a wide frame until the page was drawn again.",
+    ],
+  },
+  {
     version: "1.40.1",
     date: "2026-12-13",
     headline: "Home Cards' styles avoid a selector the community review warns about.",

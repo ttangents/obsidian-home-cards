@@ -31,6 +31,19 @@ test("an edit (new mtime) re-reads", async () => {
   assert.equal(v.reads.get("a.md"), 2);
 });
 
+test("a change made outside Obsidian that keeps the mtime but not the size re-reads", async () => {
+  const v = notes();
+  const cache = new DekCache();
+  const file = v.file("a.md");
+  await cache.get(v.app, file, s);
+  const { mtime } = file.stat;
+  v.edit("a.md", "A sentence written by another program.");
+  file.stat.mtime = mtime;
+  file.stat.size += 7;
+  assert.equal(await cache.get(v.app, file, s), "A sentence written by another program.");
+  assert.equal(v.reads.get("a.md"), 2);
+});
+
 test("changing extraction settings invalidates; unrelated settings do not", async () => {
   const v = notes();
   const cache = new DekCache();

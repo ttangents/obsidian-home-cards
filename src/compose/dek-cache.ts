@@ -5,8 +5,8 @@
  * whatever its query returns. Both go through here, so an unchanged file
  * is never read twice.
  *
- * Entries key on path and hold the file's mtime, so an edited note
- * re-reads. The whole cache also keys on the extraction settings
+ * Entries key on path and hold the file's mtime and size, so an edited
+ * note re-reads, even when a change made outside Obsidian kept its mtime. The whole cache also keys on the extraction settings
  * (`dekSignature`): change the summary property or the boilerplate list
  * and every entry lapses on its own, without the settings layer knowing
  * this cache exists.
@@ -20,7 +20,7 @@ import { CARD_DESIGN_SETTINGS_VERSION, type HomeCardsSettings } from "../setting
 import { dekSignature, extractDek } from "./text";
 
 export class DekCache {
-  private entries = new Map<string, { mtime: number; dek: Promise<string> }>();
+  private entries = new Map<string, { mtime: number; size: number; dek: Promise<string> }>();
   private signature = "";
 
   constructor(private readonly capacity = 500) {}
@@ -36,7 +36,7 @@ export class DekCache {
     }
 
     const hit = this.entries.get(file.path);
-    if (hit && hit.mtime === file.stat.mtime) {
+    if (hit && hit.mtime === file.stat.mtime && hit.size === file.stat.size) {
       this.entries.delete(file.path);
       this.entries.set(file.path, hit);
       return hit.dek;
@@ -46,7 +46,7 @@ export class DekCache {
     const dek = extractDek(app, file, app.metadataCache.getFileCache(file), extraction).catch(
       () => ""
     );
-    this.entries.set(file.path, { mtime: file.stat.mtime, dek });
+    this.entries.set(file.path, { mtime: file.stat.mtime, size: file.stat.size, dek });
     while (this.entries.size > this.capacity) {
       const oldest = this.entries.keys().next().value;
       if (oldest === undefined) break;

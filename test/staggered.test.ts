@@ -66,7 +66,7 @@ test("Bases enables Staggered columns on the named picture designs and keeps leg
   assert.equal(basesCardDesign(config, settings).design, "row");
 });
 
-test("Bases offers the choice for cards without a picture only in Staggered columns, and reads it", () => {
+test("Bases offers the choice for cards without a picture in Grid and Staggered columns, and reads it", () => {
   const settings = defaultSettings();
   const read = (values: Record<string, unknown>) => {
     const config = { get: (key: string) => values[key], getAsPropertyId: () => null };
@@ -79,7 +79,7 @@ test("Bases offers the choice for cards without a picture only in Staggered colu
   assert.equal(read(staggered).design.withoutPicture, "stand-in", "the default keeps stand-ins");
   assert.equal(read({ ...staggered, withoutPicture: "none" }).design.withoutPicture, "none");
   assert.equal(read({ ...staggered, withoutPicture: "odd" }).design.withoutPicture, "stand-in");
-  assert.equal(read({ ...staggered, cardLayout: "grid" }).hidden, true);
+  assert.equal(read({ ...staggered, cardLayout: "grid" }).hidden, false);
   assert.equal(read({ ...staggered, pictureSource: "none" }).hidden, true);
   assert.equal(read({ design: "summary", cardLayout: "staggered-columns" }).hidden, true);
 });

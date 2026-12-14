@@ -28,6 +28,7 @@ import {
   WITHOUT_PICTURE_CHOICES,
   effectiveSectionLayout,
   sectionLayouts,
+  offersWithoutPicture,
   usesStaggeredColumns,
   PICTURE_SOURCES,
   FILE_FIELDS,
@@ -368,7 +369,7 @@ export class SectionModal extends Modal {
       preview.toggleClass("hc-staggered-preview", staggered);
       show(fit, design.picture !== "none");
       show(shape, !staggered && design.picture !== "none" && design.pictureFit === "crop" && design.design !== "summary");
-      show(without, staggered && design.picture !== "none");
+      show(without, offersWithoutPicture({ design: design.design, layout: selected }) && design.picture !== "none");
       show(fields, detailed || design.design === "poster");
       show(lines, detailed || design.design === "poster");
       fields.setDesc(design.design === "poster" ? "A Poster shows the first property only if no reason or subtitle appears." : "In the order shown on the card.");

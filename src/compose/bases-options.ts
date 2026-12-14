@@ -138,7 +138,7 @@ export function basesDesignMenu(config: OptionsSource): BasesAllOptions[] {
     { type: "dropdown", key: "pictureShape", displayName: "Frame shape", default: "wide",
       options: labels(CARD_PICTURE_SHAPES), shouldHide: () => !showsPicture() || !hasLayoutChoice() || config.get("pictureFit") === "whole" || config.get("cardLayout") === "staggered-columns" },
     { type: "dropdown", key: "withoutPicture", displayName: "Cards without a picture", default: "stand-in",
-      options: labels(WITHOUT_PICTURE_CHOICES), shouldHide: () => !showsPicture() || !hasLayoutChoice() || config.get("cardLayout") !== "staggered-columns" },
+      options: labels(WITHOUT_PICTURE_CHOICES), shouldHide: () => !showsPicture() || !hasLayoutChoice() },
   ];
 }
 

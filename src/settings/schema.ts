@@ -236,8 +236,9 @@ export interface SectionCardDesign {
   pictureFit: (typeof CARD_PICTURE_FITS)[number]["id"];
   pictureShape: (typeof CARD_PICTURE_SHAPES)[number]["id"];
   /**
-   * In Staggered columns, a card whose note has no picture shows a stand-in
-   * (a picture from the stand-in folder, or an icon tile) or no picture at all.
+   * In Grid or Staggered columns, a Cover or Poster card whose note has no
+   * picture shows a stand-in (a picture from the stand-in folder, or an icon
+   * tile) or no picture at all.
    */
   withoutPicture: (typeof WITHOUT_PICTURE_CHOICES)[number]["id"];
   underTitle: string;
@@ -255,9 +256,14 @@ export function usesStaggeredColumns(card: Pick<SectionCardDesign, "design" | "l
   return card.layout === "staggered-columns" && offersStaggeredColumns(card.design);
 }
 
-/** Staggered columns set to show no picture on cards whose notes have none. */
+/** Cover and Poster in Grid or Staggered columns; a Shelf keeps one card height. */
+export function offersWithoutPicture(card: Pick<SectionCardDesign, "design" | "layout">): boolean {
+  return offersStaggeredColumns(card.design) && effectiveSectionLayout(card) !== "shelf";
+}
+
+/** Set to show no picture on cards whose notes have none. */
 export function leavesOutMissingPictures(card: Pick<SectionCardDesign, "design" | "layout" | "withoutPicture">): boolean {
-  return usesStaggeredColumns(card) && card.withoutPicture === "none";
+  return offersWithoutPicture(card) && card.withoutPicture === "none";
 }
 
 /** Layout choices for a section's card design. Row always uses a list. */

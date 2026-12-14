@@ -8,7 +8,7 @@ import { Keymap, setIcon, setTooltip, type PaneType, type TFile } from "obsidian
 import type { CardField } from "../compose/base-fields";
 import type { CardItem } from "../compose/card";
 import { SMALL_PICTURE_WIDTH, type CardPicture } from "../compose/images";
-import type { HomeCardsSettings, SectionCardDesign, SectionKind } from "../settings/schema";
+import { leavesOutMissingPictures, type HomeCardsSettings, type SectionCardDesign, type SectionKind } from "../settings/schema";
 
 import type { PictureShapes } from "../compose/picture-shapes";
 import type { PictureLoader } from "./picture-loader";
@@ -333,8 +333,8 @@ function renderCover(el: HTMLElement, card: CardItem, design: "cover" | "poster"
     const property = opts.staggered ? "--_hc-staggered-picture-ratio" : "--_hc-cover-ratio";
     if (el.style.getPropertyValue(property) !== String(ratio)) el.style.setProperty(property, String(ratio));
   };
-  // Staggered columns can be set to leave a card without a picture of its own unpictured.
-  const leaveOut = opts.staggered && card.design?.withoutPicture === "none";
+  // A section can be set to leave a card without a picture of its own unpictured.
+  const leaveOut = card.design ? leavesOutMissingPictures(card.design) : false;
   const missing = () => {
     if ((design === "poster" && !opts.staggered) || leaveOut) {
       cover?.remove();

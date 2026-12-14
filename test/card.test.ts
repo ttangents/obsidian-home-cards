@@ -74,7 +74,7 @@ test("a note with no picture takes the stand-in; one with a picture keeps its ow
   assert.equal(noSlot.fallbackPicture, undefined, "a section without pictures shows none");
 });
 
-test("Staggered columns set to show no picture skips the stand-in; other layouts and pictured notes are unchanged", async () => {
+test("Grid or Staggered columns set to show no picture skips the stand-in; Shelf and pictured notes are unchanged", async () => {
   const standIn = { url: "app://stand-in.png", cacheKey: "1:Stand-ins/a.png", whole: false };
   const own = { url: "app://own.png", cacheKey: "1:own.png", whole: false };
   const cover = migrateSectionCardDesign({ image: "cover", fields: [] }, { showDeks: false, dekLines: 0 });
@@ -87,6 +87,7 @@ test("Staggered columns set to show no picture skips the stand-in; other layouts
   assert.equal(bare.image, null, "no picture at all");
   assert.equal((await card(leaveOut, [own])).image, own.url, "a note's own picture stays");
   assert.equal((await card({ ...leaveOut, withoutPicture: "stand-in" }, [])).fallbackPicture, standIn, "the default keeps the stand-in");
-  assert.equal((await card({ ...leaveOut, layout: "grid" }, [])).fallbackPicture, standIn, "the choice belongs to Staggered columns only");
+  assert.equal((await card({ ...leaveOut, layout: "grid" }, [])).fallbackPicture, undefined, "Grid follows it too");
+  assert.equal((await card({ ...leaveOut, layout: "shelf" }, [])).fallbackPicture, standIn, "a Shelf keeps its stand-ins");
   assert.equal((await card({ ...leaveOut, design: "poster" }, [])).fallbackPicture, undefined, "Poster follows it too");
 });

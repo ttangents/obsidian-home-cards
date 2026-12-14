@@ -339,6 +339,8 @@ function renderCover(el: HTMLElement, card: CardItem, design: "cover" | "poster"
     if ((design === "poster" && !opts.staggered) || leaveOut) {
       cover?.remove();
       el.removeClass("has-cover");
+      // List spaces a row the same whether or not its card was left without a picture.
+      if (leaveOut) el.addClass("has-no-picture");
       return;
     }
     const target = frame();

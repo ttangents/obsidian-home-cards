@@ -6,7 +6,9 @@
  * is never read twice.
  *
  * Entries key on path and hold the file's mtime and size, so an edited
- * note re-reads, even when a change made outside Obsidian kept its mtime. The whole cache also keys on the extraction settings
+ * note re-reads, even when a change made outside Obsidian kept its mtime.
+ * `forget` drops a note's entry when Obsidian re-reads it, which covers a
+ * summary taken while Obsidian's record of the note was still out of date. The whole cache also keys on the extraction settings
  * (`dekSignature`): change the summary property or the boilerplate list
  * and every entry lapses on its own, without the settings layer knowing
  * this cache exists.
@@ -24,6 +26,11 @@ export class DekCache {
   private signature = "";
 
   constructor(private readonly capacity = 500) {}
+
+  /** Call when Obsidian has re-read a note, so its next summary is taken afresh. */
+  forget(path: string): void {
+    this.entries.delete(path);
+  }
 
   get(app: App, file: TFile, settings: HomeCardsSettings): Promise<string> {
     // A version 4 section requests a summary only when its own design shows one.

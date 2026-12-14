@@ -288,6 +288,8 @@ export default class HomeCardsPlugin extends Plugin {
     // "resolved" fires after every batch of metadata changes; one redraw
     // per burst is plenty.
     this.registerEvent(this.app.metadataCache.on("resolved", () => this.settle()));
+    // A re-read note may have new paragraph positions under the same mtime and size.
+    this.registerEvent(this.app.metadataCache.on("changed", (file) => this.dekCache.forget(file.path)));
 
     // Keep the open history as notes open and move.
     this.registerEvent(

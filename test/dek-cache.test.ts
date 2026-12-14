@@ -44,6 +44,20 @@ test("a change made outside Obsidian that keeps the mtime but not the size re-re
   assert.equal(v.reads.get("a.md"), 2);
 });
 
+test("a note Obsidian has re-read is read afresh, even with the same mtime and size", async () => {
+  const v = notes();
+  const cache = new DekCache();
+  const file = v.file("a.md");
+  await cache.get(v.app, file, s);
+  const { mtime, size } = file.stat;
+  v.edit("a.md", "The text Obsidian found when it re-read the note.");
+  Object.assign(file.stat, { mtime, size });
+  assert.equal(await cache.get(v.app, file, s), "The first sentence of note a.", "unchanged stats reuse the entry");
+  cache.forget("a.md");
+  assert.equal(await cache.get(v.app, file, s), "The text Obsidian found when it re-read the note.");
+  assert.equal(v.reads.get("a.md"), 2);
+});
+
 test("changing extraction settings invalidates; unrelated settings do not", async () => {
   const v = notes();
   const cache = new DekCache();

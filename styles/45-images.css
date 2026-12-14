@@ -76,4 +76,4 @@
 }
 
 .home-cards[data-view="rows"] .hc-cover { display: none; }
-.home-cards[data-view="rows"] .hc-card.has-cover { padding-top: var(--size-4-3); }
+.home-cards[data-view="rows"] .hc-card:is(.has-cover, .has-no-picture) { padding-top: var(--size-4-3); }

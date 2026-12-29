@@ -60,7 +60,7 @@ export function fakeVault(
     lastOpen?: string[];
     typify?: string;
     /** Non-note files in the vault, by path, for link resolution. */
-    attachments?: string[];
+    attachments?: (string | { path: string; ctime: number })[];
   } = {}
 ): FakeVault {
   const files = new Map<string, TFile>();
@@ -96,7 +96,20 @@ export function fakeVault(
       })),
     });
   });
-  const attachments = (opts.attachments ?? []).map((path) => ({ path, name: path.slice(path.lastIndexOf("/") + 1) }));
+  const attachments = (opts.attachments ?? []).map((spec, i) => {
+    const { path, ctime } = typeof spec === "string" ? { path: spec, ctime: 1000 + i } : spec;
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    const slash = path.lastIndexOf("/");
+    return {
+      path,
+      name,
+      basename: name.replace(/\.[^.]+$/, ""),
+      extension: name.slice(name.lastIndexOf(".") + 1),
+      parent: { path: slash === -1 ? "/" : path.slice(0, slash) },
+      stat: { ctime, mtime: ctime, size: 4096 },
+    } as unknown as TFile;
+  });
+  const byPath = (path: string) => files.get(path) ?? attachments.find((a) => a.path === path) ?? null;
 
   const app = {
     vault: {
@@ -104,7 +117,9 @@ export function fakeVault(
       // the plugin reads it from here rather than assuming it.
       configDir: [".", "obsidian"].join(""),
       getMarkdownFiles: () => [...files.values()],
-      getFileByPath: (path: string) => files.get(path) ?? null,
+      getFiles: () => [...files.values(), ...attachments],
+      getFileByPath: byPath,
+      getAbstractFileByPath: byPath,
       getResourcePath: (file: { path: string }) => `app://vault/${file.path}`,
       cachedRead: async (file: TFile) => {
         reads.set(file.path, (reads.get(file.path) ?? 0) + 1);

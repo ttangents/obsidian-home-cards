@@ -34,6 +34,7 @@ import {
   blankSection,
   BLANK_SECTION,
   CONDITION_OPS,
+  defaultPicturesCard,
   defaultSections,
   defaultSettings,
   LIMITS,
@@ -523,6 +524,7 @@ export function normalizeSettingsV4(stored: unknown): HomeCardsSettingsV4 {
     pages: readPages(r.pages, readCardSections),
     defaultView,
     cardDefaults,
+    picturesCard: normalizeSectionCardDesign(isV4 ? r.picturesCard : undefined, defaultPicturesCard()),
     imageProperties: isV4 && typeof r.imageProperties === "string"
       ? base.imageProperties
       : migratePictureProperties(base.imageProperties),

@@ -7,10 +7,11 @@
 import { Notice } from "obsidian";
 import type { PageActions } from "../render/page-actions";
 import { VIEW_TYPE_HOME } from "../render/home-view";
-import { refFromState, resolvePage, stateFromRef, suggestPageName, uniquePageName, type PageRef } from "../settings/pages";
+import { pictureSections } from "../compose/pictures";
+import { refFromState, resolvePage, stateFromRef, suggestPageName, uniquePageName, withPictures, type PageRef } from "../settings/pages";
 import { blankScope, LIMITS, newPageId, type NamedPage } from "../settings/schema";
 import { PageModal } from "./page-modal";
-import type { EditorContext } from "./section-modal";
+import { SectionModal, type EditorContext } from "./section-modal";
 
 /** What the reader sees when a vault already has as many pages as Home Cards keeps. */
 const TOO_MANY_PAGES = `Home Cards: a vault can have up to ${LIMITS.pages.max} pages.`;
@@ -45,7 +46,7 @@ export class PageService implements PageActions {
       return;
     }
     const leaf = workspace.getLeaf("tab");
-    const state = stateFromRef(target.record ? { page: target.record.id } : ref);
+    const state = stateFromRef(target.record ? withPictures({ page: target.record.id }, ref.pictures === true) : ref);
     await leaf.setViewState({ type: VIEW_TYPE_HOME, active: true, state });
     await workspace.revealLeaf(leaf);
   }
@@ -77,6 +78,11 @@ export class PageService implements PageActions {
    */
   edit(ref: PageRef): void {
     const { store } = this.context;
+    if (ref.pictures) {
+      const [look] = pictureSections(undefined, store.settings);
+      new SectionModal(this.context, look, () => void store.flush()).open();
+      return;
+    }
     const resolved = resolvePage(store.settings, ref);
     if (!resolved || resolved.isHome || resolved.note) return;
     if (resolved.record) {

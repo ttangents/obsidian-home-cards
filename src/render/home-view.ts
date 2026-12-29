@@ -50,6 +50,7 @@ import {
   sameRef,
   scopeSummary,
   stateFromRef,
+  withPictures,
   type PageRef,
   type ResolvedPage,
 } from "../settings/pages";
@@ -109,6 +110,7 @@ interface Shell {
   greeting: HTMLElement;
   dateline: HTMLElement;
   toggles: Map<ViewMode, HTMLElement>;
+  contents: Map<boolean, HTMLElement>;
   pickerToggle: HTMLElement;
   /** Opens the page's settings; shown on every page but the home page. */
   pageSettings: HTMLElement;
@@ -243,14 +245,14 @@ export class HomeView extends ItemView implements HoverParent {
     this.registerEvent(
       this.app.vault.on("rename", (file, oldPath) => {
         if (this.ref.note && file instanceof TFile && this.ref.note === oldPath) {
-          void this.leaf.setViewState({ type: VIEW_TYPE_HOME, state: { note: file.path } });
+          void this.leaf.setViewState({ type: VIEW_TYPE_HOME, state: stateFromRef(withPictures({ note: file.path }, this.ref.pictures === true)) });
           return;
         }
         const folder = this.ref.folder;
         if (!folder || !(file instanceof TFolder)) return;
         const next = reparent(folder, oldPath, file.path);
         if (next === folder) return;
-        void this.leaf.setViewState({ type: VIEW_TYPE_HOME, state: { folder: next } });
+        void this.leaf.setViewState({ type: VIEW_TYPE_HOME, state: stateFromRef(withPictures({ folder: next }, this.ref.pictures === true)) });
       })
     );
 
@@ -279,7 +281,9 @@ export class HomeView extends ItemView implements HoverParent {
         const file = this.app.vault.getFileByPath(card.dataset.hcPath ?? "");
         if (file) this.actions.hover?.preview(file, card);
       },
-      togglePin: (path) => this.services.marks.togglePin(path),
+      togglePin: (path) => {
+        if (isVaultNote(this.app, this.app.vault.getFileByPath(path))) this.services.marks.togglePin(path);
+      },
     });
 
     // Nothing is drawn yet: Obsidian hands the view its page only after
@@ -421,6 +425,7 @@ export class HomeView extends ItemView implements HoverParent {
     // actions as plain icons in Obsidian's own clickable-icon style,
     // quieter than both. Each button names itself in an Obsidian
     // tooltip, which also sets its aria-label.
+    const kinds = controls.createDiv({ cls: "hc-seg hc-contents" });
     const seg = controls.createDiv({ cls: "hc-seg" });
     const tools = controls.createDiv({ cls: "hc-tools" });
     const button = (parent: HTMLElement, label: string, icon: string, cls?: string) => {
@@ -429,6 +434,13 @@ export class HomeView extends ItemView implements HoverParent {
       setTooltip(btn, label, { placement: "bottom" });
       return btn;
     };
+    const contents = new Map<boolean, HTMLElement>();
+    for (const [pictures, label, icon] of [[false, "Notes", "file-text"], [true, "Pictures", "image"]] as const) {
+      const btn = button(kinds, label, icon);
+      btn.setAttr("aria-label", label);
+      btn.addEventListener("click", () => this.showPictures(pictures));
+      contents.set(pictures, btn);
+    }
     const toggles = new Map<ViewMode, HTMLElement>();
     for (const mode of VIEW_MODES) {
       const label = `${mode.label} view`;
@@ -479,7 +491,7 @@ export class HomeView extends ItemView implements HoverParent {
     body.createDiv({ cls: "hc-loading", text: "Composing…" });
 
     const live = liveRegion(wrap);
-    const shell = { root, search, greeting, dateline, toggles, pickerToggle, pageSettings, notice, body, live };
+    const shell = { root, search, greeting, dateline, toggles, contents, pickerToggle, pageSettings, notice, body, live };
     this.paintMode(shell);
     return shell;
   }
@@ -487,16 +499,24 @@ export class HomeView extends ItemView implements HoverParent {
   private paintHeader(shell: Shell, page: ResolvedPage | null, count: number | null): void {
     const s = this.services.store.settings;
     const home = page?.isHome ?? false;
-    // A note's page has no settings: its sections follow the note.
-    shell.pageSettings.toggle(page !== null && !home && !page.note);
+    const pictures = page?.pictures === true;
+    shell.pageSettings.toggle(page !== null && (pictures || (!home && !page.note)));
+    setTooltip(shell.pageSettings, pictures ? "Pictures look" : "Page settings", { placement: "bottom" });
+    shell.search.placeholder = pictures ? "Filter pictures…" : "Filter notes…";
+    for (const [shows, btn] of shell.contents) {
+      btn.toggleClass("is-active", shows === pictures);
+      btn.setAttr("aria-pressed", String(shows === pictures));
+    }
 
     // Any other page is titled by its name, whatever the greeting setting
     // says: the title is what tells its tab from the home page.
-    shell.greeting.toggle(!home || s.greetingEnabled);
-    shell.greeting.setText(home ? withName(this.greeting, s.greetingName) : (page?.title ?? "Missing page"));
+    const greets = home && !pictures;
+    shell.greeting.toggle(!greets || s.greetingEnabled);
+    shell.greeting.setText(greets ? withName(this.greeting, s.greetingName) : (page?.title ?? "Missing page"));
     const linked = !!page?.note;
     shell.greeting.toggleClass("is-note-link", linked);
-    if (linked) shell.greeting.setAttrs({ role: "link", tabindex: "0", "aria-label": `Open ${page?.title ?? "the note"}` });
+    const noteName = page?.note ? this.app.vault.getFileByPath(page.note)?.basename : undefined;
+    if (linked) shell.greeting.setAttrs({ role: "link", tabindex: "0", "aria-label": `Open ${noteName ?? page?.title ?? "the note"}` });
     else for (const a of ["role", "tabindex", "aria-label"]) shell.greeting.removeAttribute(a);
 
     const bits: string[] = [];
@@ -513,7 +533,8 @@ export class HomeView extends ItemView implements HoverParent {
       const where = datelineScope(page);
       if (where) bits.push(where);
     }
-    if (page && count !== null && (s.showNoteCount || !home)) bits.push(`${count} ${count === 1 ? "note" : "notes"}`);
+    const noun = pictures ? (count === 1 ? "picture" : "pictures") : count === 1 ? "note" : "notes";
+    if (page && count !== null && (s.showNoteCount || !home || pictures)) bits.push(`${count} ${noun}`);
     shell.dateline.setText(bits.join("  ·  "));
   }
 
@@ -523,7 +544,7 @@ export class HomeView extends ItemView implements HoverParent {
    */
   private paintNotice(shell: Shell, page: ResolvedPage | null): void {
     const { store, releases } = this.services;
-    const notes = page?.isHome && store.settings.showReleaseNotes ? releases.notes : [];
+    const notes = page?.isHome && !page.pictures && store.settings.showReleaseNotes ? releases.notes : [];
     const key = notes.map((n) => n.version).join(" ");
     if (key === this.noticeFor) return;
     this.noticeFor = key;
@@ -584,6 +605,11 @@ export class HomeView extends ItemView implements HoverParent {
   /** A greeting for this moment, drawn from the built-in list. */
   private pickGreeting(): string {
     return greetingFor(new Date(), { occasions: this.services.store.settings.greetingOccasions });
+  }
+
+  private showPictures(pictures: boolean): void {
+    if ((this.ref.pictures === true) === pictures) return;
+    void this.leaf.setViewState({ type: VIEW_TYPE_HOME, state: stateFromRef(withPictures(this.ref, pictures)) });
   }
 
   /** Switch layouts without recomposing cards or replacing the focused element. */
@@ -650,6 +676,7 @@ export class HomeView extends ItemView implements HoverParent {
         relate,
         searches: services.relate.searches,
         note: page.note,
+        pictures: page.pictures === true,
         icons: await services.icons.for(settings),
       });
     } catch (err) {

@@ -5,9 +5,10 @@
  */
 
 import type { TFile } from "obsidian";
-import { emptyMarks, type HomeCardsSettings, type NoteMarks, type SectionConfig } from "../settings/schema";
+import { emptyMarks, isPictureKind, type HomeCardsSettings, type NoteMarks, type SectionConfig } from "../settings/schema";
 import { compileConditions } from "./conditions";
 import { continueWorking } from "./continue";
+import { rankPictures } from "./pictures";
 import { rediscover } from "./rediscover";
 import { rankToday } from "./today";
 import { relatedToRecent } from "./related";
@@ -115,6 +116,7 @@ export function rankSection(
   cfg: SectionConfig,
   settings: HomeCardsSettings
 ): Ranked[] {
+  if (isPictureKind(cfg.kind)) return rankPictures(vault, { ...cfg, kind: cfg.kind }, settings);
   const cacheOf = (f: TFile) => vault.cacheOf(f);
   const pool = sectionPool(vault, cfg, settings.marks);
 

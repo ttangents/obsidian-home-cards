@@ -15,6 +15,7 @@ import type { ScopeTest } from "./scope";
 import { VaultSnapshot } from "./vault";
 import { relateView, runSearches, type RelateApi, type SearchOptions } from "./relate";
 import { neighbourCount, noteSections } from "./note-page";
+import { pictureSections } from "./pictures";
 
 export interface ComposedSection {
   config: SectionConfig;
@@ -63,6 +64,7 @@ export interface ComposeOptions {
   note?: string;
   /** Typify icons by lowercase type, when the glyph setting asks for them; see render/legacy-typify.ts. */
   icons?: ReadonlyMap<string, string>;
+  pictures?: boolean;
 }
 
 /** A composed page: its sections, the configurations they came from, and how many notes it covers. */
@@ -90,15 +92,14 @@ function rankSafely(vault: VaultSnapshot, cfg: SectionConfig, settings: HomeCard
 export async function composePage(
   app: App,
   settings: HomeCardsSettings,
-  { deks, now = new Date(), opened = [], sections: listed = settings.sections, scope = null, activity, relate = null, searches: searchOptions, note, icons = new Map() }: ComposeOptions = {}
+  { deks, now = new Date(), opened = [], sections: listed = settings.sections, scope = null, activity, relate = null, searches: searchOptions, note, icons = new Map(), pictures = false }: ComposeOptions = {}
 ): Promise<ComposedPage> {
   // Relate's search is asynchronous and ranking is not, so its searches run first.
-  const queries = note ? [] : listed.filter((cfg) => cfg.enabled && cfg.kind === "relate").map((cfg) => cfg.query);
+  const queries = note || pictures ? [] : listed.filter((cfg) => cfg.enabled && cfg.kind === "relate").map((cfg) => cfg.query);
   const searches = relate && queries.length ? await runSearches(relate, queries, searchOptions) : new Map();
   // One snapshot serves the whole page, a note's page included.
   const vault = new VaultSnapshot(app, now, opened, scope, activity, relate ? relateView(relate, searches) : null);
-  const configs = note ? noteSections(note, vault.relate, vault.links()) : [...listed];
-  const notes = note ? neighbourCount(note, vault.links(), vault.relate) : vault.files.length;
+  const configs = pictures ? pictureSections(note, settings) : note ? noteSections(note, vault.relate, vault.links()) : [...listed];
   const sections = pageOrder(configs);
   const taken = new Set<string>();
 
@@ -133,6 +134,10 @@ export async function composePage(
     }
     return more;
   });
+
+  const notes = pictures
+    ? new Set(ranked.flatMap(({ all }) => all.map((r) => r.file.path))).size
+    : note ? neighbourCount(note, vault.links(), vault.relate) : vault.files.length;
 
   // Listed once per compose: each card then picks its own stand-in.
   const standIns = settings.standInFromFolder ? standInPictures(app, settings.standInFolder) : undefined;

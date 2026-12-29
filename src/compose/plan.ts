@@ -130,6 +130,10 @@ export function planPage(page: ResolvedPage, composed: ComposedPage, facts: Plan
 /** The line a page shows in place of its sections, or null when it shows them. */
 function emptyPage(page: ResolvedPage, composed: ComposedPage, shown: number, facts: PlanFacts): string | null {
   const count = composed.notes;
+  if (page.pictures) {
+    if (shown && count > 0) return null;
+    return page.note ? "This note and the notes it links to have no pictures yet." : "No pictures on this page yet.";
+  }
   if (page.note && !shown) {
     // Similar notes can fill a note's page that has no links, so the page
     // is empty only when every section is.
@@ -152,6 +156,8 @@ const EMPTY_BY_KIND: Partial<Record<SectionKind, string>> = {
   continue: "Notes you open on this device appear here, grouped by work session.",
   today: "No notes match Today yet.",
   related: "Notes linked to what you open appear here.",
+  "pictures-in-note": "This note has no pictures of its own.",
+  "pictures-linked": "The notes this one links to have no other pictures.",
 };
 
 /** What an empty section that needs Relate says, when Relate explains the emptiness. */

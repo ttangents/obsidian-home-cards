@@ -5,12 +5,14 @@
  */
 
 import { Menu, normalizePath, Notice, type App, type Component, type HoverParent, type PaneType, type TFile } from "obsidian";
+import { pictureUsers } from "../compose/pictures";
 import { forgottenNotes } from "../compose/rediscover";
 import type { ScopeTest } from "../compose/scope";
 import { notesIn, untitledPath } from "../compose/vault";
 import { applyToFrontmatter, EMPTY_TEMPLATE, hasFacts, type NoteTemplate } from "../compose/templates";
 import type { HomeCardsSettings } from "../settings/schema";
 import type { CardActions, CardMenuContext, HoverTracker } from "./card";
+import { isVaultNote } from "../vault-note";
 import { pickProperty } from "./property-picker";
 
 /**
@@ -152,6 +154,20 @@ function showFileMenu(
     );
   open("Open in new tab", "file-plus", "tab");
   open("Open to the right", "separator-vertical", "split");
+  if (!isVaultNote(app, file)) {
+    for (const note of pictureUsers(app, file)) {
+      menu.addItem((item) =>
+        item
+          .setSection("action")
+          .setTitle(`Open ${note.basename}`)
+          .setIcon("file-text")
+          .onClick(() => void app.workspace.getLeaf(false).openFile(note))
+      );
+    }
+    app.workspace.trigger("file-menu", menu, file, source);
+    showMenu(menu, evt);
+    return;
+  }
   if (marks) addMarkItems(menu, file.path, context, marks);
   for (const move of context.moves ?? []) {
     menu.addItem((i) =>
@@ -170,7 +186,10 @@ function showFileMenu(
       .onClick(() => pickProperty(app, file))
   );
   app.workspace.trigger("file-menu", menu, file, source);
+  showMenu(menu, evt);
+}
 
+function showMenu(menu: Menu, evt: MouseEvent): void {
   // A menu key or Shift+F10 fires contextmenu with no pointer position.
   if (evt.clientX === 0 && evt.clientY === 0 && evt.target instanceof HTMLElement) {
     const rect = evt.target.getBoundingClientRect();

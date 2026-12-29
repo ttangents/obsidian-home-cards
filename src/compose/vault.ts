@@ -31,6 +31,7 @@ export class VaultSnapshot {
   readonly files: readonly TFile[];
   private inbound: ReadonlyMap<string, number> | null = null;
   private graph: LinkGraph | null = null;
+  private stored: readonly TFile[] | null = null;
 
   constructor(
     readonly app: App,
@@ -39,7 +40,7 @@ export class VaultSnapshot {
     /** The plugin's own open history, newest first (see open-history.ts). */
     private readonly history: readonly string[] = [],
     /** The page's scope: the snapshot holds only the notes it admits. */
-    scope: ScopeTest | null = null,
+    private readonly scope: ScopeTest | null = null,
     /** Opens and visits Home Cards observed (see activity.ts). */
     readonly activity: ActivityFacts = NO_ACTIVITY,
     /** Relate, when it is installed and running; see relate.ts. */
@@ -91,6 +92,14 @@ export class VaultSnapshot {
   /** Paths of recently opened files, newest first. */
   openedPaths(): string[] {
     return mergeOpened(this.app.workspace.getLastOpenFiles(), this.history);
+  }
+
+  storedPictures(): readonly TFile[] {
+    if (this.stored) return this.stored;
+    const { vault } = this.app;
+    return (this.stored = vault.getFiles().filter((file) =>
+      IMAGE_FILE.test(file.path) && vault.getAbstractFileByPath(file.path) === file && (!this.scope || this.scope(file, null))
+    ));
   }
 
   cacheOf(file: TFile): CachedMetadata | null {

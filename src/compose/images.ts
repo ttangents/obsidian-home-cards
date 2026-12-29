@@ -117,25 +117,25 @@ export function pictureStandIn(cache: CachedMetadata | null): PictureStandIn {
   return { icon, color };
 }
 
-/** Find local candidates in priority order, following at most one linked note per property. */
-export function pictureCandidates(
-  app: App, file: TFile, cache: CachedMetadata | null, properties: string, includeEmbeds = true
-): CardPicture[] {
+interface FoundPicture {
+  image: TFile;
+  y: number | undefined;
+  small: boolean;
+}
+
+function findPictures(
+  app: App, file: TFile, cache: CachedMetadata | null, properties: string, includeEmbeds: boolean, followNotes: boolean
+): FoundPicture[] {
   if (app.vault.getAbstractFileByPath(file.path) !== file) return [];
   const keys = splitList(properties);
-  const pictures: CardPicture[] = [];
+  const found: FoundPicture[] = [];
   const seenPictures = new Set<string>();
   const seenNotes = new Set([file.path]);
   const position = cropY(cache);
   const add = (image: TFile, y: number | undefined, small = false) => {
     if (seenPictures.has(image.path)) return;
     seenPictures.add(image.path);
-    pictures.push({
-      url: app.vault.getResourcePath(image),
-      cacheKey: `${image.stat.mtime}:${image.path}`,
-      whole: small || /\.svg$/i.test(image.path),
-      y,
-    });
+    found.push({ image, y, small });
   };
   const resolve = (link: string, from: TFile): TFile | null => {
     const target = app.metadataCache.getFirstLinkpathDest(link, from.path);
@@ -171,8 +171,25 @@ export function pictureCandidates(
   };
 
   if (IMAGE_FILE.test(file.path)) add(file, position);
-  else if (file.extension === "md") collect(file, cache, true);
-  return pictures;
+  else if (file.extension === "md") collect(file, cache, followNotes);
+  return found;
+}
+
+/** Find local candidates in priority order, following at most one linked note per property. */
+export function pictureCandidates(
+  app: App, file: TFile, cache: CachedMetadata | null, properties: string, includeEmbeds = true
+): CardPicture[] {
+  return findPictures(app, file, cache, properties, includeEmbeds, true).map(({ image, y, small }) => ({
+    url: app.vault.getResourcePath(image),
+    cacheKey: `${image.stat.mtime}:${image.path}`,
+    whole: small || /\.svg$/i.test(image.path),
+    y,
+  }));
+}
+
+export function notePictureFiles(app: App, note: TFile, cache: CachedMetadata | null, properties: string): TFile[] {
+  if (note.extension !== "md") return [];
+  return findPictures(app, note, cache, properties, true, false).map(({ image }) => image);
 }
 
 export interface CardPictureSelection {

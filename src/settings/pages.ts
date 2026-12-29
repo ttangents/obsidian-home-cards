@@ -31,6 +31,7 @@ export interface PageRef {
   folder?: string;
   /** A note's path: the page of what the note links to and what links to it. */
   note?: string;
+  pictures?: true;
 }
 
 export interface ResolvedPage {
@@ -46,31 +47,41 @@ export interface ResolvedPage {
   /** The sections to compose: the page's own or the home page's. */
   sections: SectionConfig[];
   icon: string;
+  pictures?: true;
 }
 
 // --------------------------------------------------------------- references
 
 /** Read a saved view state. Anything unrecognizable is the home page. */
 export function refFromState(state: unknown): PageRef {
-  const raw = (state ?? {}) as { page?: unknown; folder?: unknown; note?: unknown };
-  if (typeof raw.page === "string" && raw.page) return { page: raw.page };
-  if (typeof raw.note === "string" && raw.note.endsWith(".md")) return { note: raw.note };
+  const raw = (state ?? {}) as { page?: unknown; folder?: unknown; note?: unknown; pictures?: unknown };
+  const pictures: Pick<PageRef, "pictures"> = raw.pictures === true ? { pictures: true } : {};
+  if (typeof raw.page === "string" && raw.page) return { page: raw.page, ...pictures };
+  if (typeof raw.note === "string" && raw.note.endsWith(".md")) return { note: raw.note, ...pictures };
   if (typeof raw.folder === "string") {
     const folder = normalizeFolderPath(raw.folder);
-    if (folder) return { folder };
+    if (folder) return { folder, ...pictures };
   }
-  return {};
+  return pictures;
 }
 
-export function stateFromRef(ref: PageRef): Record<string, string> {
-  if (ref.page) return { page: ref.page };
-  if (ref.folder) return { folder: ref.folder };
-  if (ref.note) return { note: ref.note };
-  return {};
+export function stateFromRef(ref: PageRef): Record<string, string | boolean> {
+  const pictures: Record<string, boolean> = ref.pictures ? { pictures: true } : {};
+  if (ref.page) return { page: ref.page, ...pictures };
+  if (ref.folder) return { folder: ref.folder, ...pictures };
+  if (ref.note) return { note: ref.note, ...pictures };
+  return pictures;
 }
 
 export function sameRef(a: PageRef, b: PageRef): boolean {
-  return (a.page ?? "") === (b.page ?? "") && (a.folder ?? "") === (b.folder ?? "") && (a.note ?? "") === (b.note ?? "");
+  return (a.page ?? "") === (b.page ?? "") && (a.folder ?? "") === (b.folder ?? "") && (a.note ?? "") === (b.note ?? "") &&
+    !a.pictures === !b.pictures;
+}
+
+export function withPictures(ref: PageRef, pictures: boolean): PageRef {
+  const notes: PageRef = { ...ref };
+  delete notes.pictures;
+  return pictures ? { ...notes, pictures: true } : notes;
 }
 
 // ------------------------------------------------------------------ lookup
@@ -116,6 +127,15 @@ function fromRecord(settings: Pick<HomeCardsSettings, "sections">, page: NamedPa
  * user closes it.
  */
 export function resolvePage(
+  settings: Pick<HomeCardsSettings, "sections" | "pages">,
+  ref: PageRef
+): ResolvedPage | null {
+  const page = resolveNotesPage(settings, ref);
+  if (!page || !ref.pictures) return page;
+  return { ...page, key: `${page.key}:pictures`, title: `Pictures: ${page.title}`, icon: "image", pictures: true };
+}
+
+function resolveNotesPage(
   settings: Pick<HomeCardsSettings, "sections" | "pages">,
   ref: PageRef
 ): ResolvedPage | null {

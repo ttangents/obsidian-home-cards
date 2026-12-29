@@ -44,6 +44,9 @@ export const SECTION_KINDS = [
   { id: "links-in", label: "Backlinks", generated: true },
   { id: "relationship", label: "Relationship", needs: "relate", generated: true },
   { id: "similar", label: "Similar in meaning", needs: "relate", generated: true },
+  { id: "pictures", label: "Pictures", generated: true },
+  { id: "pictures-in-note", label: "In this note", generated: true },
+  { id: "pictures-linked", label: "In linked notes", generated: true },
 ] as const satisfies readonly (Choice & { needs?: "relate"; generated?: true })[];
 export type SectionKind = (typeof SECTION_KINDS)[number]["id"];
 
@@ -245,6 +248,26 @@ export interface SectionCardDesign {
   propertiesShown: string[];
   /** Zero keeps the summary hidden. */
   summaryLines: number;
+}
+
+export type PictureKind = "pictures" | "pictures-in-note" | "pictures-linked";
+
+export function isPictureKind(kind: SectionKind): kind is PictureKind {
+  return kind === "pictures" || kind === "pictures-in-note" || kind === "pictures-linked";
+}
+
+export function defaultPicturesCard(): SectionCardDesign {
+  return {
+    design: "poster",
+    layout: "staggered-columns",
+    picture: "automatic",
+    pictureFit: "crop",
+    pictureShape: "wide",
+    withoutPicture: "stand-in",
+    underTitle: "",
+    propertiesShown: [],
+    summaryLines: 0,
+  };
 }
 
 export function offersStaggeredColumns(design: SectionCardDesign["design"]): boolean {
@@ -527,6 +550,7 @@ export interface HomeCardsSettings {
   cardMinWidth: number;
   cardSurface: Surface;
   cardDefaults?: CardDefaults;
+  picturesCard?: SectionCardDesign;
   /** A built-in `Background` id, or the id of a custom background. */
   background: string;
   customBackgrounds: CustomBackground[];
@@ -580,6 +604,7 @@ export interface HomeCardsSettingsV4 extends HomeCardsSettings {
   pages: NamedPageV4[];
   defaultView: PageView;
   cardDefaults: CardDefaults;
+  picturesCard: SectionCardDesign;
   webImages: boolean;
 }
 

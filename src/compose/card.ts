@@ -111,7 +111,7 @@ export async function buildCard(ctx: CardContext, file: TFile, lead?: string): P
     : [];
   const reason = lead ?? "";
   const design = ctx.design;
-  const showsSummary = !design || (design.design !== "row" && design.summaryLines > 0);
+  const showsSummary = file.extension === "md" && (!design || (design.design !== "row" && design.summaryLines > 0));
   const dek = !showsSummary ? "" : ctx.deks ? await ctx.deks(file) : null;
   const caption = footer(ctx, file, cache, rubric);
   const meta = [reason, caption].filter(Boolean).join(" · ");

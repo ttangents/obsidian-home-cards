@@ -15,7 +15,7 @@ import { Modal, Setting, type App, type DropdownComponent, type TFile } from "ob
 import type { PictureShapes } from "../compose/picture-shapes";
 import { buildCard, type DekSource } from "../compose/card";
 import { RELATE_INCOMPATIBLE, type RelateStatus } from "../compose/relate";
-import { cardPictureSelection, standInPictures } from "../compose/images";
+import { cardPictureSelection, IMAGE_FILE, standInPictures } from "../compose/images";
 import { discoverPropertyTypes } from "../compose/vault";
 import { renderCardPreview } from "../render/card";
 import { cardDefaultsOf, cardImageOf, sectionCardDesign, selectSectionSource } from "../settings/normalize";
@@ -34,6 +34,7 @@ import {
   FILE_FIELDS,
   isChoice,
   isGenerated,
+  isPictureKind,
   needsRelate,
   REDISCOVER_STRATEGIES,
   LIMITS,
@@ -104,7 +105,9 @@ export class SectionModal extends Modal {
     this.types = discoverPropertyTypes(this.app);
     this.properties = [...this.types.keys()];
     const active = this.app.workspace.getActiveFile();
-    this.previewFile = isVaultNote(this.app, active) ? active : (this.app.vault.getMarkdownFiles()[0] ?? null);
+    this.previewFile = isPictureKind(this.cfg.kind)
+      ? (this.app.vault.getFiles().find((file) => IMAGE_FILE.test(file.path)) ?? null)
+      : isVaultNote(this.app, active) ? active : (this.app.vault.getMarkdownFiles()[0] ?? null);
     this.modalEl.addClass("hc-section-modal", "hc-polished-editor");
     this.stopMarking = markEmptySettingInfo(this.contentEl);
     this.draw();
@@ -128,6 +131,13 @@ export class SectionModal extends Modal {
     const scroll = contentEl.scrollTop;
     const open = new Set(Array.from(contentEl.querySelectorAll("details[open] > summary"), (el) => el.textContent));
     contentEl.empty();
+    if (isPictureKind(cfg.kind)) {
+      this.setTitle("Pictures look");
+      const look = contentEl.createDiv({ cls: "hc-editor-group" });
+      look.createEl("p", { cls: "setting-item-description", text: "Every page shows its pictures this way." });
+      this.drawCardDesign(look);
+      return;
+    }
     this.setTitle(sectionTitle(cfg));
 
     // The heading's placeholder and the modal title follow the fields
@@ -346,6 +356,7 @@ export class SectionModal extends Modal {
     const fields = new Setting(details).setName("Properties shown").setDesc("In the order shown on the card.");
     const lines = new Setting(details).setName("Summary lines");
 
+    const pictures = isPictureKind(this.cfg.kind);
     const show = (setting: Setting, visible: boolean) => { setting.settingEl.hidden = !visible; };
     for (const item of [layout, picture, fit, shape, without, byline, fields, lines]) item.settingEl.addClass("hc-card-editor-detail");
     let layoutControl: DropdownComponent;
@@ -369,7 +380,8 @@ export class SectionModal extends Modal {
       preview.toggleClass("hc-staggered-preview", staggered);
       show(fit, design.picture !== "none");
       show(shape, !staggered && design.picture !== "none" && design.pictureFit === "crop" && design.design !== "summary");
-      show(without, offersWithoutPicture({ design: design.design, layout: selected }) && design.picture !== "none");
+      show(picture, !pictures);
+      show(without, !pictures && offersWithoutPicture({ design: design.design, layout: selected }) && design.picture !== "none");
       show(fields, detailed || design.design === "poster");
       show(lines, detailed || design.design === "poster");
       fields.setDesc(design.design === "poster" ? "A Poster shows the first property only if no reason or subtitle appears." : "In the order shown on the card.");
@@ -378,6 +390,7 @@ export class SectionModal extends Modal {
     };
     const change = () => {
       this.cfg.card = design;
+      if (pictures) this.context.store.settings.picturesCard = design;
       this.context.store.touch();
       update();
     };
@@ -468,8 +481,8 @@ export class SectionModal extends Modal {
   private async drawCardPreview(parent: HTMLElement, design: SectionCardDesign): Promise<void> {
     const file = this.previewFile;
     const epoch = ++this.previewEpoch;
-    if (!file || !isVaultNote(this.app, file)) {
-      parent.setText("Add a note to see a preview.");
+    if (!file || (isPictureKind(this.cfg.kind) ? this.app.vault.getAbstractFileByPath(file.path) !== file : !isVaultNote(this.app, file))) {
+      parent.setText(isPictureKind(this.cfg.kind) ? "Add a picture to see a preview." : "Add a note to see a preview.");
       return;
     }
     const settings = this.context.store.settings;

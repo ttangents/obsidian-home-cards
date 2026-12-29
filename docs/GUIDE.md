@@ -120,6 +120,12 @@ Right-click a note and choose "Open Home Cards page", or run "Open page for curr
 
 ![The page for the note Mary Shelley: its links, its backlinks and, with Relate, notes similar in meaning](note-page.webp)
 
+### Pictures
+
+Every page's header has a **Notes** and **Pictures** switch. Pictures shows the pictures the page's notes use, as image properties or embedded images, wherever the files are stored. The home page shows every picture in the vault. A folder's page also shows the pictures stored in that folder. A note's page shows the note's own pictures, then those of the notes it links to. Each card says which notes use the picture, and its menu opens them. Click a card to open the picture. On a Pictures page, the page settings button chooses one design and layout for every Pictures page.
+
+A base filtered to image files, such as `file.ext == "png"`, shows them as picture cards in the same way.
+
 ### Home cards in Bases
 
 Any base can show its results as Home cards, with one section per group. Choose Cover or Poster in the view options to use Staggered columns. With Cover or Poster, in Grid or Staggered columns, **Cards without a picture** can show a stand-in or no picture. A base can use any filter Bases offers, and because a base is a file in your vault, you can link to it, embed it and sync it like any note.

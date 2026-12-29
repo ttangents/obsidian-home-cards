@@ -161,8 +161,8 @@ export async function composePage(
       };
       const lazy: CardContext = { ...ctx, deks: undefined };
       const [cards, more] = await Promise.all([
-        Promise.all(picked.map((r) => buildCard(ctx, r.file, r.lead, r.title))),
-        Promise.all(extras[i].map((r) => buildCard(lazy, r.file, r.lead, r.title))),
+        Promise.all(picked.map((r) => buildCard(ctx, r.file, r.lead, r.title, r.words))),
+        Promise.all(extras[i].map((r) => buildCard(lazy, r.file, r.lead, r.title, r.words))),
       ]);
       return { config: cfg, cards, more, claimed };
     })

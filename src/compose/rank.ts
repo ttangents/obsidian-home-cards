@@ -25,6 +25,7 @@ export interface Ranked {
   /** Leads the card footer, e.g. "7 links". */
   lead?: string;
   title?: string;
+  words?: string;
 }
 
 /**

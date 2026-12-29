@@ -51,6 +51,48 @@ test("the whole vault shows every image, newest first, and says which notes use 
   assert.ok(wave?.search.includes("hokusai") && wave.search.includes("wave"));
 });
 
+test("a picture's filter text holds its full file name and every note that uses it, whatever its card shows", async () => {
+  const vault = fakeVault(
+    [
+      { path: "Trip.md", embeds: ["hero.png", "shared.jpg"], mtime: 1000 },
+      { path: "Kyoto.md", embeds: ["shared.jpg", "garden.jpg"], mtime: 3000 },
+      { path: "Nara Park.md", embeds: ["shared.jpg", "garden.jpg"], mtime: 2000 },
+      { path: "Osaka.md", embeds: ["garden.jpg"], mtime: 500 },
+      { path: "Sapporo.md", mtime: 9000 },
+    ],
+    {
+      attachments: ["hero.png", "shared.jpg", "garden.jpg", "Old/charlotte-bronte.jpg", "Scans/map.jpg"],
+      links: {
+        "Trip.md": { "hero.png": 1, "shared.jpg": 1, "Kyoto.md": 1 },
+        "Kyoto.md": { "shared.jpg": 1, "garden.jpg": 1 },
+        "Nara Park.md": { "shared.jpg": 1, "garden.jpg": 1 },
+        "Osaka.md": { "garden.jpg": 1, "Scans/map.jpg": 1 },
+        "Sapporo.md": { "Scans/map.jpg": 1 },
+      },
+    }
+  );
+  const words = (cards: { file: { path: string }; search: string }[], path: string) => cards.find((card) => card.file.path === path)?.search ?? "";
+
+  const home = (await composePage(vault.app, defaultSettings(), { pictures: true })).sections[0].cards;
+  const unused = words(home, "Old/charlotte-bronte.jpg");
+  assert.ok(unused.includes("charlotte-bronte.jpg"), unused);
+  assert.equal(home.find((card) => card.file.path === "Scans/map.jpg")?.reason, "Linked from Sapporo and 1 more");
+  const map = words(home, "Scans/map.jpg");
+  for (const name of ["map.jpg", "osaka"]) assert.ok(map.includes(name), `${name} in ${map}`);
+  const garden = words(home, "garden.jpg");
+  for (const name of ["garden.jpg", "kyoto", "nara park", "osaka"]) assert.ok(garden.includes(name), `${name} in ${garden}`);
+
+  const note = await composePage(vault.app, { ...defaultSettings(), dedupe: false }, { pictures: true, note: "Trip.md" });
+  const own = note.sections[0].cards;
+  assert.equal(own.find((card) => card.file.path === "hero.png")?.reason, "In this note");
+  const hero = words(own, "hero.png");
+  assert.ok(hero.includes("hero.png"), hero);
+  const shared = words(own, "shared.jpg");
+  for (const name of ["shared.jpg", "kyoto", "nara park"]) assert.ok(shared.includes(name), `${name} in ${shared}`);
+  const linked = words(note.sections[1].cards, "garden.jpg");
+  for (const name of ["garden.jpg", "kyoto"]) assert.ok(linked.includes(name), `${name} in ${linked}`);
+});
+
 test("a folder shows the pictures its notes use wherever they are stored, and the images kept in it", async () => {
   const vault = fakeVault(
     [

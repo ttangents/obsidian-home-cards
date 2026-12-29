@@ -103,7 +103,7 @@ function footer(ctx: CardContext, file: TFile, cache: CachedMetadata | null, rub
   return bits.join(" · ");
 }
 
-export async function buildCard(ctx: CardContext, file: TFile, lead?: string, title?: string): Promise<CardItem> {
+export async function buildCard(ctx: CardContext, file: TFile, lead?: string, title?: string, words?: string): Promise<CardItem> {
   const { settings } = ctx;
   const cache = ctx.cacheOf(file);
   const rubric = firstValue(frontmatterValue(cache, settings.typeProperty));
@@ -158,6 +158,6 @@ export async function buildCard(ctx: CardContext, file: TFile, lead?: string, ti
     standIn: pictureSlot ? pictureStandIn(cache) : undefined,
     imageMode: image ? slot : "none",
     imageSlot: pictureSlot ? slot : "none",
-    search: [title ?? "", file.basename, rubric, dek ?? "", meta, underTitle, ...fields.map((field) => field.text), ...tags].join(" ").toLowerCase(),
+    search: [title ?? "", file.basename, words ?? "", rubric, dek ?? "", meta, underTitle, ...fields.map((field) => field.text), ...tags].join(" ").toLowerCase(),
   };
 }

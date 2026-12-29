@@ -50,13 +50,14 @@ function propertyNames(vault: VaultSnapshot, settings: HomeCardsSettings): Names
     propertyPictureFiles(vault.app, note, vault.cacheOf(note), settings.imageProperties).some((file) => file.path === picture.path);
 }
 
-function titled(file: TFile, notes: readonly TFile[], settings: HomeCardsSettings, names: Names, otherwise: string): Ranked {
-  if (!notes.length) return { file, lead: otherwise };
-  if (notes.length === 1) return { file, title: cleanTitle(notes[0].basename, settings), lead: file.name };
+function titled(file: TFile, notes: readonly TFile[], settings: HomeCardsSettings, names: Names, otherwise: string, linking: readonly TFile[] = []): Ranked {
+  const words = [file.name, ...[...notes, ...linking].map((note) => cleanTitle(note.basename, settings))].join(" ");
+  if (!notes.length) return { file, lead: otherwise, words };
+  if (notes.length === 1) return { file, title: cleanTitle(notes[0].basename, settings), lead: file.name, words };
   const first = [...notes]
     .map((note) => ({ note, named: names(note, file) }))
     .sort((a, b) => Number(b.named) - Number(a.named) || b.note.stat.mtime - a.note.stat.mtime || collator.compare(a.note.path, b.note.path))[0].note;
-  return { file, title: cleanTitle(first.basename, settings), lead: `${file.name} · ${notes.length} notes` };
+  return { file, title: cleanTitle(first.basename, settings), lead: `${file.name} · ${notes.length} notes`, words };
 }
 
 function newestFirst(entries: Iterable<Ranked>): Ranked[] {
@@ -126,7 +127,7 @@ export function rankPictures(vault: VaultSnapshot, cfg: SectionConfig & { kind: 
     for (const file of vault.storedPictures()) {
       if (!unused.has(file.path)) continue;
       const { using, linking } = users.get(file.path) ?? { using: [], linking: [] };
-      ranked.push(titled(file, using, settings, names, linking.length ? named(linking, settings, "Linked from") : "Not used in any note"));
+      ranked.push(titled(file, using, settings, names, linking.length ? named(linking, settings, "Linked from") : "Not used in any note", linking));
     }
     return newestFirst(ranked);
   }

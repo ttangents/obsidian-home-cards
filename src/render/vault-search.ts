@@ -11,3 +11,18 @@ export function handoffState(query: string, matches: number, cards: number): { s
 export function noMatchText(query: string, pictures: boolean): string {
   return `No ${pictures ? "pictures" : "cards"} on this page match “${query.trim()}”.`;
 }
+
+export interface HandoffPaint {
+  shown: boolean;
+  hot: boolean;
+  notice: string | null;
+  live: string | null;
+}
+
+export function handoffPaint(wasHot: boolean, query: string, matches: number, cards: number, pictures: boolean): HandoffPaint {
+  const { shown, hot, message } = handoffState(query, matches, cards);
+  const live = hot && !wasHot
+    ? `No ${pictures ? "pictures" : "cards"} on this page match. Press Enter to search the vault.`
+    : wasHot && !hot ? "" : null;
+  return { shown, hot, notice: message ? noMatchText(query, pictures) : null, live };
+}

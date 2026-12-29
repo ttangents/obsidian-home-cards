@@ -184,6 +184,27 @@ test("an image in a base becomes a picture card without a summary read", async (
   assert.equal(summaries, 0);
 });
 
+test("a note whose picture property names the picture titles its card before a newer note that embeds it", async () => {
+  const vault = fakeVault(
+    [
+      { path: "People/Ada Lovelace.md", fm: { cover: "ada.jpg" }, mtime: 100 },
+      { path: "What Note G computes.md", embeds: ["ada.jpg", "engine.jpg"], mtime: 900 },
+      { path: "People/Babbage.md", fm: { image: "[[engine.jpg]]" }, mtime: 50 },
+      { path: "Tour.md", fm: { cover: "map.jpg" }, embeds: ["ada.jpg", "engine.jpg", "loom.jpg"], mtime: 950 },
+      { path: "Weaving.md", embeds: ["loom.jpg"], mtime: 400 },
+    ],
+    { attachments: [{ path: "ada.jpg", ctime: 3 }, { path: "engine.jpg", ctime: 2 }, { path: "loom.jpg", ctime: 1 }, { path: "map.jpg", ctime: 0 }] }
+  );
+  const page = await composePage(vault.app, defaultSettings(), { pictures: true });
+
+  assert.deepEqual(shown(page.sections[0]), [
+    ["ada.jpg", "Ada Lovelace", "ada.jpg · 3 notes"],
+    ["engine.jpg", "Babbage", "engine.jpg · 3 notes"],
+    ["loom.jpg", "Tour", "loom.jpg · 2 notes"],
+    ["map.jpg", "Tour", "map.jpg"],
+  ]);
+});
+
 test("as a row, a picture keeps its picture and a note does not", async () => {
   const vault = fakeVault([{ path: "Book.md", embeds: ["jacket.jpg"] }], { attachments: ["jacket.jpg"] });
   const row = { ...defaultPicturesCard(), design: "row" as const };

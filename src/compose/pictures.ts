@@ -43,11 +43,20 @@ function named(notes: readonly TFile[], settings: HomeCardsSettings, prefix: str
   return latest.length === 1 ? first : `${first} and ${latest.length - 1} more`;
 }
 
-function titled(file: TFile, notes: readonly TFile[], settings: HomeCardsSettings, otherwise: string): Ranked {
+type Names = (note: TFile, picture: TFile) => boolean;
+
+function propertyNames(vault: VaultSnapshot, settings: HomeCardsSettings): Names {
+  return (note, picture) =>
+    propertyPictureFiles(vault.app, note, vault.cacheOf(note), settings.imageProperties).some((file) => file.path === picture.path);
+}
+
+function titled(file: TFile, notes: readonly TFile[], settings: HomeCardsSettings, names: Names, otherwise: string): Ranked {
   if (!notes.length) return { file, lead: otherwise };
-  const latest = [...notes].sort((a, b) => b.stat.mtime - a.stat.mtime || collator.compare(a.path, b.path));
-  const lead = latest.length === 1 ? file.name : `${file.name} · ${latest.length} notes`;
-  return { file, title: cleanTitle(latest[0].basename, settings), lead };
+  const first = [...notes]
+    .map((note) => ({ note, named: names(note, file) }))
+    .sort((a, b) => Number(b.named) - Number(a.named) || b.note.stat.mtime - a.note.stat.mtime || collator.compare(a.note.path, b.note.path))[0].note;
+  const lead = notes.length === 1 ? file.name : `${file.name} · ${notes.length} notes`;
+  return { file, title: cleanTitle(first.basename, settings), lead };
 }
 
 function newestFirst(entries: Iterable<Ranked>): Ranked[] {
@@ -107,15 +116,16 @@ function usersOf(app: App, paths: ReadonlySet<string>, properties: string): Map<
 }
 
 export function rankPictures(vault: VaultSnapshot, cfg: SectionConfig & { kind: PictureKind }, settings: HomeCardsSettings): Ranked[] {
+  const names = propertyNames(vault, settings);
   if (cfg.kind === "pictures") {
     const uses = usesIn(vault, vault.files, settings, new Set());
     const unused = new Set(vault.storedPictures().map((file) => file.path).filter((path) => !uses.has(path)));
     const users = usersOf(vault.app, unused, settings.imageProperties);
-    const ranked: Ranked[] = [...uses.values()].map(({ file, notes }) => titled(file, notes, settings, ""));
+    const ranked: Ranked[] = [...uses.values()].map(({ file, notes }) => titled(file, notes, settings, names, ""));
     for (const file of vault.storedPictures()) {
       if (!unused.has(file.path)) continue;
       const { using, linking } = users.get(file.path) ?? { using: [], linking: [] };
-      ranked.push(titled(file, using, settings, linking.length ? named(linking, settings, "Linked from") : "Not used in any note"));
+      ranked.push(titled(file, using, settings, names, linking.length ? named(linking, settings, "Linked from") : "Not used in any note"));
     }
     return newestFirst(ranked);
   }
@@ -126,14 +136,14 @@ export function rankPictures(vault: VaultSnapshot, cfg: SectionConfig & { kind: 
     const users = usersOf(vault.app, new Set(own.map((file) => file.path)), settings.imageProperties);
     return own.map((file) => {
       const others = (users.get(file.path)?.using ?? []).filter((other) => other.path !== note.path);
-      return titled(file, others, settings, "In this note");
+      return titled(file, others, settings, names, "In this note");
     });
   }
   const linked = [...(vault.links().out.get(note.path) ?? [])]
     .map((path) => vault.fileAt(path))
     .filter((file): file is TFile => isVaultNote(vault.app, file) && file.path !== note.path);
   const uses = usesIn(vault, linked, settings, new Set(own.map((file) => file.path)));
-  return newestFirst([...uses.values()].map(({ file, notes }) => titled(file, notes, settings, "")));
+  return newestFirst([...uses.values()].map(({ file, notes }) => titled(file, notes, settings, names, "")));
 }
 
 export function pictureUsers(app: App, picture: TFile, properties: string): TFile[] {

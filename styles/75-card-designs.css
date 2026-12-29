@@ -135,6 +135,25 @@
 }
 :is(.home-cards .hc-designed[data-design="row"], .home-cards[data-view="rows"] .hc-designed) :is(.hc-cover, .hc-thumb, .hc-glyph, .hc-pills, .hc-under-title, .hc-fields, .hc-dek, .hc-foot, .hc-poster-detail) { display: none; }
 :is(.home-cards .hc-designed[data-design="row"], .home-cards[data-view="rows"] .hc-designed) .hc-row-caption { display: block; }
+.hc-row-thumb { display: none; }
+:is(.home-cards .hc-designed[data-design="row"], .home-cards[data-view="rows"] .hc-designed).is-picture {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--size-4-3);
+}
+:is(.home-cards .hc-designed[data-design="row"], .home-cards[data-view="rows"] .hc-designed).is-picture .hc-row-thumb {
+  display: block;
+  flex: none;
+  width: calc(2 * 1em * var(--line-height-tight));
+  height: calc(2 * 1em * var(--line-height-tight));
+  object-fit: cover;
+  border-radius: var(--radius-s);
+}
+:is(.home-cards .hc-designed[data-design="row"], .home-cards[data-view="rows"] .hc-designed).is-picture .hc-design-copy {
+  flex: 1;
+  min-width: 0;
+}
 .home-cards[data-view="rows"] .hc-designed[data-design="poster"].has-cover .hc-design-reason {
   color: var(--hc-reason-color, var(--_hc-reason-color));
 }

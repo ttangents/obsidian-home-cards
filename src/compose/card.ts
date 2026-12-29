@@ -7,7 +7,7 @@ import type { CachedMetadata, TFile } from "obsidian";
 import { leavesOutMissingPictures, type CardImage, type HomeCardsSettings, type SectionCardDesign } from "../settings/schema";
 import type { CardField } from "./base-fields";
 import { fieldLabel, fieldValue } from "./conditions";
-import { pictureStandIn, type CardPicture, type CardPictureSelection, type PictureStandIn } from "./images";
+import { pictureStandIn, type CardPicture, type CardPictureSelection, type PictureStandIn, IMAGE_FILE } from "./images";
 import { formatField, projectFields } from "./projection";
 import { tagsOf } from "./scope";
 import { cleanTitle } from "./text";
@@ -16,6 +16,7 @@ import { firstValue, formatDate, frontmatterValue, parseDateLike } from "./value
 export interface CardItem extends CardPictureSelection {
   file: TFile;
   title: string;
+  isPicture?: boolean;
   /** The named design and the information it can prioritize independently. */
   design?: SectionCardDesign;
   reason: string;
@@ -102,7 +103,7 @@ function footer(ctx: CardContext, file: TFile, cache: CachedMetadata | null, rub
   return bits.join(" · ");
 }
 
-export async function buildCard(ctx: CardContext, file: TFile, lead?: string): Promise<CardItem> {
+export async function buildCard(ctx: CardContext, file: TFile, lead?: string, title?: string): Promise<CardItem> {
   const { settings } = ctx;
   const cache = ctx.cacheOf(file);
   const rubric = firstValue(frontmatterValue(cache, settings.typeProperty));
@@ -126,7 +127,9 @@ export async function buildCard(ctx: CardContext, file: TFile, lead?: string): P
       fields.push({ name: label.charAt(0).toUpperCase() + label.slice(1), text, render: (el) => { el.textContent = text; } });
     }
   }
-  const pictureSlot = ctx.image !== "none" && Boolean(ctx.pictures || ctx.imageUrl);
+  const isPicture = IMAGE_FILE.test(file.path);
+  const slot = isPicture && ctx.design?.design === "row" ? "thumbnail" : ctx.image;
+  const pictureSlot = slot !== "none" && Boolean(ctx.pictures || ctx.imageUrl);
   const legacyUrl = pictureSlot && !ctx.pictures ? ctx.imageUrl?.(file, cache) : null;
   const selection = pictureSlot ? ctx.pictures?.(file, cache) : undefined;
   const pictures = selection?.pictures ?? (legacyUrl ? [{ url: legacyUrl, whole: false }] : []);
@@ -136,7 +139,8 @@ export async function buildCard(ctx: CardContext, file: TFile, lead?: string): P
 
   return {
     file,
-    title: cleanTitle(file.basename, settings),
+    title: title ?? cleanTitle(file.basename, settings),
+    isPicture,
     design,
     reason,
     underTitle,
@@ -152,8 +156,8 @@ export async function buildCard(ctx: CardContext, file: TFile, lead?: string): P
     readWebEmbeds: selection?.readWebEmbeds,
     fallbackPicture,
     standIn: pictureSlot ? pictureStandIn(cache) : undefined,
-    imageMode: image ? ctx.image : "none",
-    imageSlot: pictureSlot ? ctx.image : "none",
-    search: [file.basename, rubric, dek ?? "", meta, underTitle, ...fields.map((field) => field.text), ...tags].join(" ").toLowerCase(),
+    imageMode: image ? slot : "none",
+    imageSlot: pictureSlot ? slot : "none",
+    search: [title ?? "", file.basename, rubric, dek ?? "", meta, underTitle, ...fields.map((field) => field.text), ...tags].join(" ").toLowerCase(),
   };
 }

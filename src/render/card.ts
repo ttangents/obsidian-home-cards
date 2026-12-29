@@ -190,6 +190,16 @@ function renderMedia(head: HTMLElement, card: CardItem, opts: CardOptions): void
   }, showTile);
 }
 
+function renderRowThumb(el: HTMLElement, card: CardItem, opts: CardOptions): void {
+  if (!card.pictures.length) return;
+  el.addClass("is-picture");
+  renderImage(el, card, opts, () => {
+    const image = pictureImage(el, "hc-row-thumb", opts);
+    el.prepend(image);
+    return image;
+  }, () => el.removeClass("is-picture"));
+}
+
 function renderGlyph(head: HTMLElement, card: CardItem): HTMLElement {
   const glyph = head.createSpan({ cls: "hc-glyph", attr: { "aria-hidden": "true" } });
   if (card.icon) {
@@ -286,6 +296,7 @@ export function renderCardPreview(parent: HTMLElement, card: CardItem, opts: Car
     renderGlyph(head, card);
   }
   if (picture && (design === "cover" || design === "poster")) renderCover(el, card, design, opts);
+  if (card.isPicture && design !== "summary") renderRowThumb(el, card, opts);
 
   const showsSummary = card.design ? card.design.summaryLines > 0 : opts.showDeks;
   if (design === "row") {

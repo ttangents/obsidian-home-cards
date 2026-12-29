@@ -24,6 +24,7 @@ export interface Ranked {
   file: TFile;
   /** Leads the card footer, e.g. "7 links". */
   lead?: string;
+  title?: string;
 }
 
 /**

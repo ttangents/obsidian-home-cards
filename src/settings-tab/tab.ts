@@ -437,6 +437,14 @@ export class HomeCardsSettingTab extends PluginSettingTab {
           ],
         },
         {
+          name: "Pictures look",
+          desc: "The design and layout every page uses when you switch it to Pictures.",
+          aliases: ["gallery", "images"],
+          render: (setting) => {
+            setting.addButton((b) => b.setButtonText("Edit").onClick(() => this.services.pages.edit({ pictures: true })));
+          },
+        },
+        {
           name: "Image properties",
           desc: "Properties that name a card's image, in order of preference, separated by commas.",
           control: { type: "text", key: "imageProperties", placeholder: "cover, image, banner" },

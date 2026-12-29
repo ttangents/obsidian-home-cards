@@ -122,7 +122,7 @@ Right-click a note and choose "Open Home Cards page", or run "Open page for curr
 
 ### Pictures
 
-Every page's header has a **Notes** and **Pictures** switch. Pictures shows the pictures the page's notes use, as image properties or embedded images, wherever the files are stored. The home page shows every picture in the vault. A folder's page also shows the pictures stored in that folder. A note's page shows the note's own pictures, then those of the notes it links to. Each card says which notes use the picture, and its menu opens them. Click a card to open the picture. On a Pictures page, the page settings button chooses one design and layout for every Pictures page.
+Every page's header has a **Notes** and **Pictures** switch. Pictures shows the pictures the page's notes use, as image properties or embedded images, wherever the files are stored. The home page shows every picture in the vault. A folder's page also shows the pictures stored in that folder. A note's page shows the note's own pictures, then those of the notes it links to. Each card says which notes use the picture, and its menu opens them. Click a card to open the picture. One design and layout serves every Pictures page. Change it under **Cards → Pictures look** in settings, or from the page settings button on a named, folder, tag or property page while it shows Pictures.
 
 A base filtered to image files, such as `file.ext == "png"`, shows them as picture cards in the same way.
 

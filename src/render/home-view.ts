@@ -500,7 +500,7 @@ export class HomeView extends ItemView implements HoverParent {
     const s = this.services.store.settings;
     const home = page?.isHome ?? false;
     const pictures = page?.pictures === true;
-    shell.pageSettings.toggle(page !== null && (pictures || (!home && !page.note)));
+    shell.pageSettings.toggle(page !== null && !home && !page.note);
     setTooltip(shell.pageSettings, pictures ? "Pictures look" : "Page settings", { placement: "bottom" });
     shell.search.placeholder = pictures ? "Filter pictures…" : "Filter notes…";
     for (const [shows, btn] of shell.contents) {

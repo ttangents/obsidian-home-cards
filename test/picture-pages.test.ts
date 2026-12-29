@@ -181,14 +181,32 @@ test("an image in a base becomes a picture card without a summary read", async (
   assert.equal(summaries, 0);
 });
 
-test("the notes that link to a picture are the ones its menu can open", () => {
+test("a picture's menu opens the notes that link to it and those that name it in a picture property", () => {
   const vault = fakeVault(
-    [{ path: "Prints.md" }, { path: "Hokusai.md" }, { path: "Diary.md" }],
+    [{ path: "Prints.md" }, { path: "Hokusai.md", fm: { cover: "[[wave.jpg]]" } }, { path: "Diary.md" }, { path: "Dusk.md", fm: { cover: "wave.jpg" } }, { path: "Draft.md", fm: { status: "wave.jpg" } }],
     { attachments: ["wave.jpg"], links: { "Prints.md": { "wave.jpg": 2 }, "Hokusai.md": { "wave.jpg": 1, "Prints.md": 1 }, "Diary.md": { "Prints.md": 1 } } }
   );
-  const users = pictureUsers(vault.app, vault.app.vault.getFileByPath("wave.jpg")!);
+  const users = pictureUsers(vault.app, vault.app.vault.getFileByPath("wave.jpg")!, "cover, image");
 
-  assert.deepEqual(users.map((note) => note.path), ["Hokusai.md", "Prints.md"]);
+  assert.deepEqual(users.map((note) => note.path), ["Dusk.md", "Hokusai.md", "Prints.md"]);
+});
+
+test("a picture named only as a plain path in a property still counts as used", async () => {
+  const vault = fakeVault(
+    [
+      { path: "Gallery/Index.md" },
+      { path: "Places/Dusk.md", fm: { cover: "Gallery/vestrahorn.jpg" } },
+      { path: "Trip.md", fm: { image: "Attachments/beach.jpg" } },
+      { path: "Notes/Beach day.md", fm: { cover: "Attachments/beach.jpg" } },
+      { path: "Notes/Mention.md" },
+    ],
+    { attachments: ["Gallery/vestrahorn.jpg", "Attachments/beach.jpg"], links: { "Notes/Mention.md": { "Attachments/beach.jpg": 1 } } }
+  );
+  const folder = await composePage(vault.app, defaultSettings(), { pictures: true, scope: scope({ kind: "folder", folder: "Gallery" }) });
+  const note = await composePage(vault.app, defaultSettings(), { pictures: true, note: "Trip.md" });
+
+  assert.deepEqual(shown(folder.sections[0]), [["Gallery/vestrahorn.jpg", "In Dusk"]]);
+  assert.deepEqual(shown(note.sections[0]), [["Attachments/beach.jpg", "Also in Beach day"]]);
 });
 
 test("a Pictures tab keeps its page and switch through a restart", () => {

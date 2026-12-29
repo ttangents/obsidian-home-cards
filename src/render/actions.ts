@@ -48,11 +48,12 @@ export function cardActions(
   owner: Component,
   hoverParent: HoverParent,
   source: string,
-  marks?: MarkActions
+  marks?: MarkActions,
+  pictureProperties: () => string = () => ""
 ): CardActions {
   return {
     open: (file, where) => void leafFor(app, where).openFile(file),
-    menu: (file, evt, context) => showFileMenu(app, file, evt, source, context, marks),
+    menu: (file, evt, context) => showFileMenu(app, file, evt, source, context, marks, pictureProperties()),
     hover: hoverTracker(app, owner, hoverParent, source),
   };
 }
@@ -141,7 +142,8 @@ function showFileMenu(
   evt: MouseEvent,
   source: string,
   context: CardMenuContext,
-  marks?: MarkActions
+  marks?: MarkActions,
+  pictureProperties = ""
 ): void {
   const menu = new Menu();
   const open = (title: string, icon: string, where: "tab" | "split") =>
@@ -155,7 +157,7 @@ function showFileMenu(
   open("Open in new tab", "file-plus", "tab");
   open("Open to the right", "separator-vertical", "split");
   if (!isVaultNote(app, file)) {
-    for (const note of pictureUsers(app, file)) {
+    for (const note of pictureUsers(app, file, pictureProperties)) {
       menu.addItem((item) =>
         item
           .setSection("action")

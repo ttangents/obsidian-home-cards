@@ -1,7 +1,7 @@
 import type { App, TFile } from "obsidian";
 import { isVaultNote } from "../vault-note";
 import { blankSection, defaultPicturesCard, type HomeCardsSettings, type PictureKind, type SectionConfig } from "../settings/schema";
-import { notePictureFiles } from "./images";
+import { notePictureFiles, propertyPictureFiles } from "./images";
 import type { Ranked } from "./rank";
 import { cleanTitle } from "./text";
 import type { VaultSnapshot } from "./vault";
@@ -63,16 +63,53 @@ function linkersOf(app: App, paths: ReadonlySet<string>): Map<string, TFile[]> {
   return found;
 }
 
+interface Users {
+  using: TFile[];
+  linking: TFile[];
+}
+
+function usersOf(app: App, paths: ReadonlySet<string>, properties: string): Map<string, Users> {
+  const found = new Map<string, Users>();
+  if (!paths.size) return found;
+  const entry = (path: string): Users => {
+    let users = found.get(path);
+    if (!users) found.set(path, (users = { using: [], linking: [] }));
+    return users;
+  };
+  const pictures = new Map<string, Set<string>>();
+  const picturesOf = (note: TFile): Set<string> => {
+    let own = pictures.get(note.path);
+    if (!own) {
+      own = new Set(notePictureFiles(app, note, app.metadataCache.getFileCache(note), properties).map((file) => file.path));
+      pictures.set(note.path, own);
+    }
+    return own;
+  };
+  for (const [path, notes] of linkersOf(app, paths)) {
+    for (const note of notes) entry(path)[picturesOf(note).has(path) ? "using" : "linking"].push(note);
+  }
+  for (const note of app.vault.getMarkdownFiles()) {
+    if (!isVaultNote(app, note)) continue;
+    for (const image of propertyPictureFiles(app, note, app.metadataCache.getFileCache(note), properties)) {
+      if (!paths.has(image.path)) continue;
+      const users = entry(image.path);
+      if (!users.using.includes(note)) users.using.push(note);
+    }
+  }
+  return found;
+}
+
 export function rankPictures(vault: VaultSnapshot, cfg: SectionConfig & { kind: PictureKind }, settings: HomeCardsSettings): Ranked[] {
   if (cfg.kind === "pictures") {
     const uses = usesIn(vault, vault.files, settings, new Set());
     const unused = new Set(vault.storedPictures().map((file) => file.path).filter((path) => !uses.has(path)));
-    const linkers = linkersOf(vault.app, unused);
+    const users = usersOf(vault.app, unused, settings.imageProperties);
     const ranked: Ranked[] = [...uses.values()].map(({ file, notes }) => ({ file, lead: named(notes, settings, "In") }));
     for (const file of vault.storedPictures()) {
       if (!unused.has(file.path)) continue;
-      const notes = linkers.get(file.path);
-      ranked.push({ file, lead: notes?.length ? named(notes, settings, "Linked from") : "Not used in any note" });
+      const { using, linking } = users.get(file.path) ?? { using: [], linking: [] };
+      const lead = using.length ? named(using, settings, "In") : linking.length ? named(linking, settings, "Linked from") : "Not used in any note";
+      ranked.push({ file, lead });
     }
     return newestFirst(ranked);
   }
@@ -80,9 +117,9 @@ export function rankPictures(vault: VaultSnapshot, cfg: SectionConfig & { kind: 
   if (!isVaultNote(vault.app, note)) return [];
   const own = notePictureFiles(vault.app, note, vault.cacheOf(note), settings.imageProperties);
   if (cfg.kind === "pictures-in-note") {
-    const linkers = linkersOf(vault.app, new Set(own.map((file) => file.path)));
+    const users = usersOf(vault.app, new Set(own.map((file) => file.path)), settings.imageProperties);
     return own.map((file) => {
-      const others = (linkers.get(file.path) ?? []).filter((other) => other.path !== note.path);
+      const others = (users.get(file.path)?.using ?? []).filter((other) => other.path !== note.path);
       return { file, lead: others.length ? named(others, settings, "Also in") : "In this note" };
     });
   }
@@ -93,7 +130,8 @@ export function rankPictures(vault: VaultSnapshot, cfg: SectionConfig & { kind: 
   return newestFirst([...uses.values()].map(({ file, notes }) => ({ file, lead: named(notes, settings, "In") })));
 }
 
-export function pictureUsers(app: App, picture: TFile): TFile[] {
-  const notes = linkersOf(app, new Set([picture.path])).get(picture.path) ?? [];
+export function pictureUsers(app: App, picture: TFile, properties: string): TFile[] {
+  const users = usersOf(app, new Set([picture.path]), properties).get(picture.path);
+  const notes = users ? [...users.using, ...users.linking] : [];
   return notes.sort((a, b) => collator.compare(a.basename, b.basename) || collator.compare(a.path, b.path)).slice(0, MENU_NOTES);
 }

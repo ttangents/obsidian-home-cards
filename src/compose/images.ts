@@ -187,6 +187,11 @@ export function pictureCandidates(
   }));
 }
 
+export function propertyPictureFiles(app: App, note: TFile, cache: CachedMetadata | null, properties: string): TFile[] {
+  if (note.extension !== "md") return [];
+  return findPictures(app, note, cache, properties, false, false).map(({ image }) => image);
+}
+
 export function notePictureFiles(app: App, note: TFile, cache: CachedMetadata | null, properties: string): TFile[] {
   if (note.extension !== "md") return [];
   return findPictures(app, note, cache, properties, true, false).map(({ image }) => image);

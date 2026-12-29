@@ -174,7 +174,7 @@ export class HomeView extends ItemView implements HoverParent {
     super(leaf);
     const view = services.store.settings.defaultView;
     this.mode = view === "rows" || view === "list" ? "rows" : "grid";
-    this.actions = cardActions(this.app, this, this, VIEW_TYPE_HOME, services.marks);
+    this.actions = cardActions(this.app, this, this, VIEW_TYPE_HOME, services.marks, () => services.store.settings.imageProperties);
   }
 
   getViewType(): string {

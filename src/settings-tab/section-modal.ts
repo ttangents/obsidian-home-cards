@@ -10,7 +10,6 @@
  * it is open, settings that sync brings wait (see SettingsStore.hold).
  */
 
-import { markEmptySettingInfo } from "./empty-info";
 import { Modal, Setting, type App, type DropdownComponent, type TFile } from "obsidian";
 import type { PictureShapes } from "../compose/picture-shapes";
 import { buildCard, type DekSource } from "../compose/card";
@@ -98,7 +97,6 @@ export class SectionModal extends Modal {
     super(context.app);
   }
 
-  private stopMarking: (() => void) | null = null;
 
   onOpen(): void {
     this.release = this.context.store.hold();
@@ -109,13 +107,10 @@ export class SectionModal extends Modal {
       ? (this.app.vault.getFiles().find((file) => IMAGE_FILE.test(file.path)) ?? null)
       : isVaultNote(this.app, active) ? active : (this.app.vault.getMarkdownFiles()[0] ?? null);
     this.modalEl.addClass("hc-section-modal", "hc-polished-editor");
-    this.stopMarking = markEmptySettingInfo(this.contentEl);
     this.draw();
   }
 
   onClose(): void {
-    this.stopMarking?.();
-    this.stopMarking = null;
     this.previewEpoch++;
     this.contentEl.empty();
     this.onDone();

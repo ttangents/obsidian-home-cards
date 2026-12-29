@@ -8,6 +8,11 @@ import { defaultSettings } from "../src/settings/schema";
 type PictureNote = { path: string; frontmatter?: CachedMetadata["frontmatter"]; embeds?: string[] };
 const pos = { start: { line: 0, col: 0, offset: 0 }, end: { line: 0, col: 0, offset: 0 } };
 
+function linkOf(original: string): string {
+  const markdown = /^!\[[^\]]*\]\(([^)]*)\)$/.exec(original);
+  return markdown ? markdown[1] : original.replace(/^!\[\[|\]\]$/g, "").split("|")[0];
+}
+
 function vault(notes: PictureNote[], pictures: string[]) {
   const files = new Map([...notes.map((note) => note.path), ...pictures].map((path) => [path, {
     path, extension: path.slice(path.lastIndexOf(".") + 1), basename: path.slice(0, path.lastIndexOf(".")),
@@ -15,7 +20,7 @@ function vault(notes: PictureNote[], pictures: string[]) {
   }]));
   const cache = new Map(notes.map((note) => [note.path, {
     frontmatter: note.frontmatter,
-    embeds: (note.embeds ?? []).map((original) => ({ original, link: original.replace(/^.*?\[\[|\]\]$/g, ""), position: pos })),
+    embeds: (note.embeds ?? []).map((original) => ({ original, link: linkOf(original), position: pos })),
   }]));
   const resolved: string[] = [];
   const loaded: string[] = [];

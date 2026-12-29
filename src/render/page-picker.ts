@@ -3,7 +3,7 @@
  * command that opens one without a command of its own.
  */
 
-import { FuzzySuggestModal, type App, type FuzzyMatch } from "obsidian";
+import { FuzzySuggestModal, renderResults, type App, type FuzzyMatch } from "obsidian";
 import { pageChoices, type PageChoice } from "../settings/pages";
 import type { SettingsAccess } from "../settings/store";
 import type { PageActions } from "./page-actions";
@@ -28,8 +28,9 @@ class PagePicker extends FuzzySuggestModal<PageChoice> {
   }
 
   renderSuggestion(match: FuzzyMatch<PageChoice>, el: HTMLElement): void {
-    super.renderSuggestion(match, el);
-    el.find(".suggestion-content")?.createDiv({ cls: "suggestion-note", text: match.item.note });
+    const content = el.createDiv({ cls: "suggestion-content" });
+    renderResults(content.createDiv({ cls: "suggestion-title" }), match.item.title, match.match);
+    content.createDiv({ cls: "suggestion-note", text: match.item.note });
   }
 
   onChooseItem(choice: PageChoice): void {

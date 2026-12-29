@@ -156,8 +156,6 @@ const EMPTY_BY_KIND: Partial<Record<SectionKind, string>> = {
   continue: "Notes you open on this device appear here, grouped by work session.",
   today: "No notes match Today yet.",
   related: "Notes linked to what you open appear here.",
-  "pictures-in-note": "This note has no pictures of its own.",
-  "pictures-linked": "The notes this one links to have no other pictures.",
 };
 
 /** What an empty section that needs Relate says, when Relate explains the emptiness. */

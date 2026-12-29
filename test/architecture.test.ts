@@ -72,6 +72,33 @@ test("the plugin uses no private Obsidian API", () => {
   }
 });
 
+test("the plugin looks up only its own classes in the page, never Obsidian's", () => {
+  const method = String.raw`\b(?:find|findAll|querySelector|querySelectorAll|closest|matches)(?:<[^>]*>)?\(\s*`;
+  const literal = new RegExp(method + String.raw`(["'\x60])((?:(?!\1).)*)\1`, "g");
+  const named = new RegExp(method + String.raw`([A-Za-z_]\w*)\s*\)`, "g");
+  const own = (name: string) => name === "home-cards" || name.startsWith("hc-");
+  const check = (file: string, selector: string) => {
+    for (const compound of selector.split(/,|\s+|[>+~](?![^(]*\))/)) {
+      const names = [...compound.matchAll(/\.([\w-]+)/g)].map(([, name]) => name);
+      if (!names.length) continue;
+      assert.ok(names.some(own), `${file} looks up "${compound}", which names no Home Cards class`);
+      for (const name of names) assert.ok(own(name) || /^(?:is|has)-/.test(name), `${file} looks up Obsidian's .${name}`);
+    }
+  };
+  const selectorLike = /(["'\x60])((?::scope\s*>\s*)?\.[a-z][\w-]*-[\w-]*(?:(?!\1).)*)\1/g;
+  const byClassName = /\bgetElementsByClassName\(\s*(["'\x60])((?:(?!\1).)*)\1/g;
+  for (const { file, text } of allSources()) {
+    const source = code(text);
+    for (const [, , selector] of source.matchAll(literal)) check(file, selector);
+    for (const [, , selector] of source.matchAll(selectorLike)) check(file, selector);
+    for (const [, , names] of source.matchAll(byClassName)) check(file, names.trim().split(/\s+/).map((name) => `.${name}`).join(""));
+    for (const [, id] of source.matchAll(named)) {
+      const value = new RegExp(String.raw`\bconst\s+${id}\s*(?::[^=]+)?=\s*(["'\x60])((?:(?!\1).)*)\1`).exec(source);
+      if (value) check(file, value[2]);
+    }
+  }
+});
+
 test("only the marked legacy module reads another plugin's files", () => {
   for (const { file, text } of allSources()) {
     if (!/\bconfigDir\b/.test(code(text))) continue;

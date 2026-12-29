@@ -23,6 +23,12 @@ export function addChoices(dropdown: DropdownComponent, registry: readonly Choic
 }
 
 /** Label the control itself, including help text that can change while editing. */
+export function actionRow(el: HTMLElement): Setting {
+  const setting = new Setting(el);
+  setting.infoEl.addClass("hc-empty-info");
+  return setting;
+}
+
 export function labelSettingControl(setting: Setting, control: HTMLElement, label?: string): void {
   setting.nameEl.id ||= `hc-setting-${newSectionId()}`;
   setting.descEl.id ||= `${setting.nameEl.id}-description`;

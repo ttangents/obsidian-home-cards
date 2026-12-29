@@ -415,7 +415,7 @@ export class HomeView extends ItemView implements HoverParent {
     const find = controls.createDiv({ cls: "hc-find" });
     const search = find.createEl("input", {
       cls: "hc-search",
-      attr: { type: "search", placeholder: "Filter this page…", spellcheck: "false" },
+      attr: { type: "search", placeholder: "Filter this page…", "aria-label": "Filter this page", spellcheck: "false" },
     });
     const handoff = find.createEl("button", { cls: "hc-handoff" });
     setIcon(handoff.createSpan({ cls: "hc-handoff-icon" }), "search");
@@ -444,7 +444,7 @@ export class HomeView extends ItemView implements HoverParent {
         this.applyFilter();
       } else {
         search.blur();
-        this.shell?.body.find(".hc-card:not(.is-hidden)")?.focus();
+        this.shell?.body.findAll(".hc-card:not(.is-hidden)").find((card) => card.isShown())?.focus();
       }
       evt.preventDefault();
     });

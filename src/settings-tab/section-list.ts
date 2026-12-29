@@ -11,7 +11,7 @@ import { Setting } from "obsidian";
 import { newCardSection } from "../settings/normalize";
 import { duplicateSection, sectionTitle, type SectionConfig } from "../settings/schema";
 import { SectionModal, type EditorContext } from "./section-modal";
-import { sectionSummary } from "./widgets";
+import { actionRow, sectionSummary } from "./widgets";
 
 export function renderSectionList(
   el: HTMLElement,
@@ -71,7 +71,7 @@ export function renderSectionList(
         })
       );
   });
-  new Setting(el).addButton((b) =>
+  actionRow(el).addButton((b) =>
     b.setButtonText("Add section").onClick(() => {
       const cfg = newCardSection(context.store.settings);
       sections.push(cfg);

@@ -5,7 +5,7 @@
  */
 
 import { Setting } from "obsidian";
-import { labelSettingControl } from "./widgets";
+import { actionRow, labelSettingControl } from "./widgets";
 import { describeCondition, opsFor } from "../compose/conditions";
 import { CONDITION_OPS, FILE_FIELDS, LIMITS, type Condition, type ValueType } from "../settings/schema";
 
@@ -84,7 +84,7 @@ export function renderConditionList(
   });
 
   if (conditions.length < LIMITS.conditions.max) {
-    new Setting(el).addButton((b) => {
+    actionRow(el).addButton((b) => {
       b.buttonEl.dataset.hcEditorFocus = "add-condition";
       b.setButtonText("Add condition").onClick(() => {
         conditions.push({ property: "", op: "is", value: "" });

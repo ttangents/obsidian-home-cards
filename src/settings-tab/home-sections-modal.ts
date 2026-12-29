@@ -1,11 +1,9 @@
 import { Modal } from "obsidian";
-import { markEmptySettingInfo } from "./empty-info";
 import { renderSectionList } from "./section-list";
 import type { EditorContext } from "./section-modal";
 
 export class HomeSectionsModal extends Modal {
   private release: (() => void) | null = null;
-  private stopMarking: (() => void) | null = null;
 
   constructor(
     private readonly context: EditorContext,
@@ -17,13 +15,10 @@ export class HomeSectionsModal extends Modal {
   onOpen(): void {
     this.release = this.context.store.hold();
     this.modalEl.addClass("hc-section-modal", "hc-polished-editor");
-    this.stopMarking = markEmptySettingInfo(this.contentEl);
     this.draw();
   }
 
   onClose(): void {
-    this.stopMarking?.();
-    this.stopMarking = null;
     this.contentEl.empty();
     this.release?.();
     this.release = null;

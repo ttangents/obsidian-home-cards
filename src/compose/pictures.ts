@@ -7,7 +7,7 @@ import { cleanTitle } from "./text";
 import type { VaultSnapshot } from "./vault";
 
 const EVERY = Number.MAX_SAFE_INTEGER;
-const MENU_NOTES = 5;
+export const MENU_NOTES = 5;
 
 const collator = new Intl.Collator(undefined, { numeric: true });
 
@@ -132,6 +132,6 @@ export function rankPictures(vault: VaultSnapshot, cfg: SectionConfig & { kind: 
 
 export function pictureUsers(app: App, picture: TFile, properties: string): TFile[] {
   const users = usersOf(app, new Set([picture.path]), properties).get(picture.path);
-  const notes = users ? [...users.using, ...users.linking] : [];
-  return notes.sort((a, b) => collator.compare(a.basename, b.basename) || collator.compare(a.path, b.path)).slice(0, MENU_NOTES);
+  const newest = (notes: TFile[]) => [...notes].sort((a, b) => b.stat.mtime - a.stat.mtime || collator.compare(a.path, b.path));
+  return users ? [...newest(users.using), ...newest(users.linking)] : [];
 }

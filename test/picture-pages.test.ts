@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { buildCard } from "../src/compose/card";
 import { composePage } from "../src/compose/compose";
-import { pictureUsers } from "../src/compose/pictures";
+import { MENU_NOTES, pictureUsers } from "../src/compose/pictures";
 import { compilePageScope } from "../src/compose/scope";
 import { normalizeSettingsV4 } from "../src/settings/normalize";
 import { refFromState, resolvePage, sameRef, stateFromRef } from "../src/settings/pages";
@@ -189,6 +189,20 @@ test("a picture's menu opens the notes that link to it and those that name it in
   const users = pictureUsers(vault.app, vault.app.vault.getFileByPath("wave.jpg")!, "cover, image");
 
   assert.deepEqual(users.map((note) => note.path), ["Dusk.md", "Hokusai.md", "Prints.md"]);
+});
+
+test("a picture's notes come in full, those that use it first, newest changed first within each", () => {
+  const using = Array.from({ length: 4 }, (_, i) => ({ path: `Trips/Day ${i}.md`, mtime: 100 + ((i * 3) % 4), embeds: ["sea.jpg"] }));
+  const linking = Array.from({ length: 4 }, (_, i) => ({ path: `Credits/Note ${i}.md`, mtime: 900 + i }));
+  const links = Object.fromEntries([...using, ...linking].map((note) => [note.path, { "sea.jpg": 1 }]));
+  const vault = fakeVault([...linking, ...using, { path: "Old.md", mtime: 50, fm: { cover: "sea.jpg" } }], { attachments: ["sea.jpg"], links });
+  const users = pictureUsers(vault.app, vault.app.vault.getFileByPath("sea.jpg")!, "cover, image");
+
+  assert.deepEqual(users.map((note) => note.path), [
+    "Trips/Day 1.md", "Trips/Day 2.md", "Trips/Day 3.md", "Trips/Day 0.md", "Old.md",
+    "Credits/Note 3.md", "Credits/Note 2.md", "Credits/Note 1.md", "Credits/Note 0.md",
+  ]);
+  assert.equal(MENU_NOTES, 5);
 });
 
 test("a picture named only as a plain path in a property still counts as used", async () => {

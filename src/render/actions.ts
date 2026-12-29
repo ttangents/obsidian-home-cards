@@ -5,7 +5,8 @@
  */
 
 import { Menu, normalizePath, Notice, type App, type Component, type HoverParent, type PaneType, type TFile } from "obsidian";
-import { pictureUsers } from "../compose/pictures";
+import { MENU_NOTES, pictureUsers } from "../compose/pictures";
+import { pickNote } from "./note-picker";
 import { forgottenNotes } from "../compose/rediscover";
 import type { ScopeTest } from "../compose/scope";
 import { notesIn, untitledPath } from "../compose/vault";
@@ -156,14 +157,26 @@ function showFileMenu(
     );
   open("Open in new tab", "file-plus", "tab");
   open("Open to the right", "separator-vertical", "split");
+  const name = file.basename;
   if (!isVaultNote(app, file)) {
-    for (const note of pictureUsers(app, file, pictureProperties)) {
+    const users = pictureUsers(app, file, pictureProperties);
+    const openNote = (note: TFile) => void app.workspace.getLeaf(false).openFile(note);
+    for (const note of users.slice(0, MENU_NOTES)) {
       menu.addItem((item) =>
         item
           .setSection("action")
           .setTitle(`Open ${note.basename}`)
           .setIcon("file-text")
-          .onClick(() => void app.workspace.getLeaf(false).openFile(note))
+          .onClick(() => openNote(note))
+      );
+    }
+    if (users.length > MENU_NOTES) {
+      menu.addItem((item) =>
+        item
+          .setSection("action")
+          .setTitle(`All ${users.length} notes…`)
+          .setIcon("files")
+          .onClick(() => pickNote(app, users, `Open a note with ${name}`, openNote))
       );
     }
     app.workspace.trigger("file-menu", menu, file, source);

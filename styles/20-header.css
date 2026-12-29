@@ -104,6 +104,17 @@ button.hc-handoff.is-hot {
 }
 .hc-handoff.is-hot .hc-handoff-key { display: inline-block; }
 
+.hc-nomatch {
+  margin-top: var(--size-4-8);
+  padding: var(--size-4-6);
+  border: var(--border-width) dashed var(--background-modifier-border);
+  border-radius: var(--hc-card-radius, var(--_hc-card-radius));
+  background: var(--background-primary);
+  color: var(--text-muted);
+  text-align: center;
+  line-height: var(--line-height-normal);
+}
+
 /* The layout switch: one compact segmented control, Obsidian's own
    pattern for a choice among modes. */
 .hc-seg {

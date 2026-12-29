@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { quickSettingsFor, resolvePage, withPictures, type PageRef } from "../src/settings/pages";
 import { blankScope, defaultSettings } from "../src/settings/schema";
-import { handoffState, vaultSearchUri } from "../src/render/vault-search";
+import { handoffState, noMatchText, vaultSearchUri } from "../src/render/vault-search";
 
 test("the hand-off opens Obsidian search in this vault with the words as typed", () => {
   assert.equal(vaultSearchUri("Plugin Playground", "lofoten fjord"), "obsidian://search?vault=Plugin%20Playground&query=lofoten%20fjord");
@@ -22,6 +22,11 @@ test("the hand-off line shows once there are words, and lights up when no card m
   assert.deepEqual(handoffState("lofoten fjord", 12), { shown: true, hot: false });
   assert.deepEqual(handoffState("kyoto", 0), { shown: true, hot: true });
   assert.deepEqual(handoffState("kyoto", 3), { shown: true, hot: false });
+});
+
+test("the empty page says what found nothing, in the words of its mode", () => {
+  assert.equal(noMatchText("  dakhka ", false), "No cards on this page match “dakhka”.");
+  assert.equal(noMatchText("da", true), "No pictures on this page match “da”.");
 });
 
 test("quick settings opens the same kind of thing in Notes and Pictures on each page, and nothing on a note's page", () => {

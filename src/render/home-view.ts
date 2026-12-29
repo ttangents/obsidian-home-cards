@@ -61,7 +61,7 @@ import { sectionCardDesign } from "../settings/normalize";
 import { VIEW_MODES, effectiveSectionLayout, type ViewMode } from "../settings/schema";
 import type { SettingsAccess } from "../settings/store";
 import { applyAppearance } from "./appearance";
-import { handoffState, vaultSearchUri } from "./vault-search";
+import { handoffState, noMatchText, vaultSearchUri } from "./vault-search";
 import { applyTemplate, createNote, cardActions, rediscoverNote, type MarkActions } from "./actions";
 import type { BackgroundStore } from "./backgrounds";
 import type { TypifyIcons } from "./legacy-typify";
@@ -119,6 +119,8 @@ interface Shell {
   pageSettings: HTMLElement;
   handoff: HTMLElement;
   handoffText: HTMLElement;
+  noMatch: HTMLElement;
+  noMatchText: HTMLElement;
   /** The home page's notice after an update; see whats-new.ts. */
   notice: HTMLElement;
   body: HTMLElement;
@@ -521,6 +523,11 @@ export class HomeView extends ItemView implements HoverParent {
     const notice = wrap.createDiv({ cls: "hc-update" });
     notice.hide();
 
+    const noMatch = wrap.createDiv({ cls: "hc-nomatch" });
+    const noMatchText = noMatch.createDiv();
+    noMatch.createDiv({ text: "Press Enter, or use the line under the box, to search the whole vault." });
+    noMatch.hide();
+
     const body = wrap.createDiv({ cls: "hc-body" });
     body.addEventListener("focusin", (event) => {
       const target = event.target;
@@ -530,7 +537,7 @@ export class HomeView extends ItemView implements HoverParent {
     body.createDiv({ cls: "hc-loading", text: "Composing…" });
 
     const live = liveRegion(wrap);
-    const shell = { root, search, greeting, dateline, toggles, contents, pickerToggle, pageSettings, handoff, handoffText, notice, body, live };
+    const shell = { root, search, greeting, dateline, toggles, contents, pickerToggle, pageSettings, handoff, handoffText, noMatch, noMatchText, notice, body, live };
     this.paintMode(shell);
     return shell;
   }
@@ -1064,6 +1071,8 @@ export class HomeView extends ItemView implements HoverParent {
     shell.handoff.toggle(shown);
     shell.handoff.toggleClass("is-hot", hot);
     shell.handoffText.setText(`Search the vault for “${this.query.trim()}”`);
+    shell.noMatch.toggle(hot);
+    if (hot) shell.noMatchText.setText(noMatchText(this.query, !!this.ref.pictures));
   }
 
   private searchVault(): void {

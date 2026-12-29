@@ -161,6 +161,7 @@ button.hc-handoff.is-hot {
   flex: none;
   display: flex;
   align-items: center;
+  min-height: var(--input-height);
   gap: var(--size-2-1);
 }
 .hc-tools .clickable-icon { color: var(--text-faint); }

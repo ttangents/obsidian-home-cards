@@ -25,9 +25,13 @@ test("the whole vault shows every image, newest first, and says which notes use 
         { path: "Assets/fuji.jpg", ctime: 400 },
         { path: "Assets/badge.png", ctime: 200 },
         { path: "Old/scan.jpg", ctime: 500 },
+        { path: "Assets/map.jpg", ctime: 100 },
         { path: "Assets/notes.pdf", ctime: 600 },
       ],
-      links: { "Hokusai.md": { "Assets/badge.png": 1, "Assets/fuji.jpg": 1, "Assets/wave.jpg": 1 }, "Prints.md": { "Assets/wave.jpg": 1 } },
+      links: {
+        "Hokusai.md": { "Assets/badge.png": 1, "Assets/fuji.jpg": 1, "Assets/wave.jpg": 1 },
+        "Prints.md": { "Assets/wave.jpg": 1, "Assets/map.jpg": 1 },
+      },
     }
   );
   const page = await composePage(vault.app, defaultSettings(), { pictures: true });
@@ -38,9 +42,10 @@ test("the whole vault shows every image, newest first, and says which notes use 
     ["Assets/fuji.jpg", "In Hokusai"],
     ["Assets/wave.jpg", "In Hokusai and 1 more"],
     ["Assets/badge.png", "Linked from Hokusai"],
+    ["Assets/map.jpg", "Linked from Prints"],
   ]);
   assert.deepEqual(page.sections[0].more, []);
-  assert.equal(page.notes, 4);
+  assert.equal(page.notes, 5);
 });
 
 test("a folder shows the pictures its notes use wherever they are stored, and the images kept in it", async () => {
@@ -56,17 +61,23 @@ test("a folder shows the pictures its notes use wherever they are stored, and th
   assert.deepEqual(page.sections[0].cards.map((card) => card.file.path).sort(), ["Assets/temple.jpg", "Trips/map.png"]);
 });
 
-test("a tag page shows only the pictures of the notes that carry the tag", async () => {
+test("tag and property pages show only their notes' own pictures, without following a linked note's picture", async () => {
   const vault = fakeVault(
     [
-      { path: "Art.md", tags: ["art"], fm: { image: "print.jpg" } },
-      { path: "Diary.md", embeds: ["lunch.jpg"] },
+      { path: "Art.md", tags: ["art"], fm: { image: "print.jpg", cover: "[[Artist]]", status: "framed" }, embeds: ["sketch.jpg"] },
+      { path: "Artist.md", fm: { cover: "portrait.jpg" } },
+      { path: "Diary.md", embeds: ["lunch.jpg"], fm: { status: "draft" } },
     ],
-    { attachments: ["print.jpg", "lunch.jpg", "loose.jpg"] }
+    { attachments: [{ path: "print.jpg", ctime: 200 }, { path: "sketch.jpg", ctime: 100 }, "portrait.jpg", "lunch.jpg", "loose.jpg"] }
   );
-  const page = await composePage(vault.app, defaultSettings(), { pictures: true, scope: scope({ kind: "tag", tag: "art" }) });
+  const expected = [["print.jpg", "In Art"], ["sketch.jpg", "In Art"]];
+  const tag = await composePage(vault.app, defaultSettings(), { pictures: true, scope: scope({ kind: "tag", tag: "art" }) });
+  const property = await composePage(vault.app, defaultSettings(), {
+    pictures: true, scope: scope({ kind: "property", propertyKey: "status", propertyValue: "framed" }),
+  });
 
-  assert.deepEqual(shown(page.sections[0]), [["print.jpg", "In Art"]]);
+  assert.deepEqual(shown(tag.sections[0]), expected);
+  assert.deepEqual(shown(property.sections[0]), expected);
 });
 
 test("a note shows its own pictures in its order, then its links' pictures without repeating any", async () => {
@@ -87,14 +98,23 @@ test("a note shows its own pictures in its order, then its links' pictures witho
         { path: "deer.jpg", ctime: 600 },
         { path: "unrelated.jpg", ctime: 700 },
       ],
-      links: { "Trip.md": { "Kyoto.md": 1, "Nara.md": 1 } },
+      links: {
+        "Trip.md": { "Kyoto.md": 1, "Nara.md": 1, "first.jpg": 1, "second.jpg": 1, "hero.png": 1, "icon.png": 1 },
+        "Kyoto.md": { "first.jpg": 1, "garden.jpg": 1 },
+        "Nara.md": { "garden.jpg": 1, "deer.jpg": 1 },
+        "Elsewhere.md": { "Trip.md": 1, "unrelated.jpg": 1 },
+      },
     }
   );
   const settings = { ...defaultSettings(), dedupe: false };
   const page = await composePage(vault.app, settings, { pictures: true, note: "Trip.md" });
 
   assert.deepEqual(page.sections.map((s) => s.config.kind), ["pictures-in-note", "pictures-linked"]);
-  assert.deepEqual(page.sections[0].cards.map((card) => card.file.path), ["hero.png", "second.jpg", "first.jpg"]);
+  assert.deepEqual(shown(page.sections[0]), [
+    ["hero.png", "In this note"],
+    ["second.jpg", "In this note"],
+    ["first.jpg", "Also in Kyoto"],
+  ]);
   assert.deepEqual(shown(page.sections[1]), [
     ["deer.jpg", "In Nara"],
     ["garden.jpg", "In Kyoto and 1 more"],
@@ -117,6 +137,24 @@ test("picture cards use the stored look and never read a picture as text", async
   assert.equal(card.image, "app://vault/jacket.jpg");
   assert.equal(summaries, 0);
   assert.equal(vault.reads.size, 0);
+});
+
+test("every kind of Pictures page uses the one stored look", async () => {
+  const vault = fakeVault(
+    [{ path: "Trips/Kyoto.md", embeds: ["temple.jpg"] }, { path: "Trips/Nara.md", embeds: ["deer.jpg"] }],
+    { attachments: ["temple.jpg", "deer.jpg"], links: { "Trips/Kyoto.md": { "Trips/Nara.md": 1 } } }
+  );
+  const look = { ...defaultPicturesCard(), design: "cover" as const, layout: "grid" as const, pictureFit: "whole" as const, summaryLines: 0 };
+  const settings = { ...defaultSettings(), picturesCard: look };
+  const pages = [
+    await composePage(vault.app, settings, { pictures: true }),
+    await composePage(vault.app, settings, { pictures: true, scope: scope({ kind: "folder", folder: "Trips" }) }),
+    await composePage(vault.app, settings, { pictures: true, note: "Trips/Kyoto.md" }),
+  ];
+  const designs = pages.flatMap((page) => page.sections.flatMap((section) => section.cards.map((card) => card.design)));
+
+  assert.equal(designs.length, 6);
+  for (const design of designs) assert.deepEqual(design, look);
 });
 
 test("an image in a base becomes a picture card without a summary read", async () => {
@@ -154,8 +192,12 @@ test("the notes that link to a picture are the ones its menu can open", () => {
 });
 
 test("a Pictures tab keeps its page and switch through a restart", () => {
-  const settings = defaultSettings();
-  for (const ref of [{ pictures: true as const }, { folder: "Trips", pictures: true as const }, { note: "Trip.md", pictures: true as const }]) {
+  const settings = { ...defaultSettings(), pages: [{ id: "reading", name: "Reading", scope: blankScope(), sections: null, cssClass: "" }] };
+  const refs = [
+    { pictures: true as const }, { page: "reading", pictures: true as const },
+    { folder: "Trips", pictures: true as const }, { note: "Trip.md", pictures: true as const },
+  ];
+  for (const ref of refs) {
     const restored = refFromState(JSON.parse(JSON.stringify(stateFromRef(ref))));
     assert.deepEqual(restored, ref);
     const notes = { ...ref, pictures: undefined };
@@ -165,6 +207,8 @@ test("a Pictures tab keeps its page and switch through a restart", () => {
     assert.ok(resolved && plain);
     assert.notEqual(resolved.key, plain.key);
     assert.equal(resolved.title, `Pictures: ${plain.title}`);
+    assert.equal(resolved.pictures, true);
+    assert.equal(plain.pictures, undefined);
   }
   assert.deepEqual(refFromState({ folder: "Trips", pictures: "yes" }), { folder: "Trips" });
 });

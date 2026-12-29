@@ -136,7 +136,8 @@ export function fakeVault(
       getFileCache: (file: TFile) => caches.get(file.path) ?? null,
       // Resolves by exact path, then by file name anywhere, as a shortest-path link would.
       getFirstLinkpathDest: (link: string) =>
-        attachments.find((a) => a.path === link) ?? attachments.find((a) => a.name === link) ?? null,
+        attachments.find((a) => a.path === link) ?? attachments.find((a) => a.name === link) ??
+        files.get(link) ?? files.get(`${link}.md`) ?? [...files.values()].find((f) => f.basename === link) ?? null,
       resolvedLinks: opts.links ?? {},
     },
     workspace: {

@@ -79,7 +79,13 @@ export function rankPictures(vault: VaultSnapshot, cfg: SectionConfig & { kind: 
   const note = vault.fileAt(cfg.note);
   if (!isVaultNote(vault.app, note)) return [];
   const own = notePictureFiles(vault.app, note, vault.cacheOf(note), settings.imageProperties);
-  if (cfg.kind === "pictures-in-note") return own.map((file) => ({ file }));
+  if (cfg.kind === "pictures-in-note") {
+    const linkers = linkersOf(vault.app, new Set(own.map((file) => file.path)));
+    return own.map((file) => {
+      const others = (linkers.get(file.path) ?? []).filter((other) => other.path !== note.path);
+      return { file, lead: others.length ? named(others, settings, "Also in") : "In this note" };
+    });
+  }
   const linked = [...(vault.links().out.get(note.path) ?? [])]
     .map((path) => vault.fileAt(path))
     .filter((file): file is TFile => isVaultNote(vault.app, file) && file.path !== note.path);

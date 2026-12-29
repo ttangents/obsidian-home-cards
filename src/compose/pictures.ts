@@ -50,8 +50,8 @@ function propertyNames(vault: VaultSnapshot, settings: HomeCardsSettings): Names
     propertyPictureFiles(vault.app, note, vault.cacheOf(note), settings.imageProperties).some((file) => file.path === picture.path);
 }
 
-function titled(file: TFile, notes: readonly TFile[], settings: HomeCardsSettings, names: Names, otherwise: string, linking: readonly TFile[] = []): Ranked {
-  const words = [file.name, ...[...notes, ...linking].map((note) => cleanTitle(note.basename, settings))].join(" ");
+function titled(file: TFile, notes: readonly TFile[], settings: HomeCardsSettings, names: Names, otherwise: string, alsoNamed: readonly TFile[] = []): Ranked {
+  const words = [file.name, ...[...notes, ...alsoNamed].map((note) => cleanTitle(note.basename, settings))].join(" ");
   if (!notes.length) return { file, lead: otherwise, words };
   if (notes.length === 1) return { file, title: cleanTitle(notes[0].basename, settings), lead: file.name, words };
   const first = [...notes]
@@ -138,7 +138,7 @@ export function rankPictures(vault: VaultSnapshot, cfg: SectionConfig & { kind: 
     const users = usersOf(vault.app, new Set(own.map((file) => file.path)), settings.imageProperties);
     return own.map((file) => {
       const others = (users.get(file.path)?.using ?? []).filter((other) => other.path !== note.path);
-      return titled(file, others, settings, names, "In this note");
+      return titled(file, others, settings, names, "In this note", [note]);
     });
   }
   const linked = [...(vault.links().out.get(note.path) ?? [])]

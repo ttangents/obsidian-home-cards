@@ -86,7 +86,7 @@ test("a picture's filter text holds its full file name and every note that uses 
   const own = note.sections[0].cards;
   assert.equal(own.find((card) => card.file.path === "hero.png")?.reason, "In this note");
   const hero = words(own, "hero.png");
-  assert.ok(hero.includes("hero.png"), hero);
+  for (const name of ["hero.png", "trip"]) assert.ok(hero.includes(name), `${name} in ${hero}`);
   const shared = words(own, "shared.jpg");
   for (const name of ["shared.jpg", "kyoto", "nara park"]) assert.ok(shared.includes(name), `${name} in ${shared}`);
   const linked = words(note.sections[1].cards, "garden.jpg");

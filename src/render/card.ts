@@ -296,7 +296,7 @@ export function renderCardPreview(parent: HTMLElement, card: CardItem, opts: Car
     renderGlyph(head, card);
   }
   if (picture && (design === "cover" || design === "poster")) renderCover(el, card, design, opts);
-  if (card.isPicture && design !== "summary") renderRowThumb(el, card, opts);
+  if (card.isPicture) renderRowThumb(el, card, opts);
 
   const showsSummary = card.design ? card.design.summaryLines > 0 : opts.showDeks;
   if (design === "row") {

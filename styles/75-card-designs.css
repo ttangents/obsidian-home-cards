@@ -136,7 +136,7 @@
 :is(.home-cards .hc-designed[data-design="row"], .home-cards[data-view="rows"] .hc-designed) :is(.hc-cover, .hc-thumb, .hc-glyph, .hc-pills, .hc-under-title, .hc-fields, .hc-dek, .hc-foot, .hc-poster-detail) { display: none; }
 :is(.home-cards .hc-designed[data-design="row"], .home-cards[data-view="rows"] .hc-designed) .hc-row-caption { display: block; }
 .hc-row-thumb { display: none; }
-:is(.home-cards .hc-designed[data-design="row"], .home-cards[data-view="rows"] .hc-designed).is-picture {
+:is(.home-cards .hc-designed[data-design="row"], .home-cards[data-view="rows"] .hc-designed).is-picture:not(.is-hidden) {
   display: flex;
   flex-direction: row;
   align-items: center;

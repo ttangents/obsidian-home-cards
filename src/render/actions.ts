@@ -204,7 +204,7 @@ function showFileMenu(
   showMenu(menu, evt);
 }
 
-function showMenu(menu: Menu, evt: MouseEvent): void {
+export function showMenu(menu: Menu, evt: MouseEvent): void {
   // A menu key or Shift+F10 fires contextmenu with no pointer position.
   if (evt.clientX === 0 && evt.clientY === 0 && evt.target instanceof HTMLElement) {
     const rect = evt.target.getBoundingClientRect();

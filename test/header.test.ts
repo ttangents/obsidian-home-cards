@@ -15,13 +15,19 @@ test("the hand-off opens Obsidian search in this vault with the words as typed",
 });
 
 test("the hand-off line shows once there are words, and lights up when no card matches", () => {
-  assert.deepEqual(handoffState("", 0), { shown: false, hot: false });
-  assert.deepEqual(handoffState("   ", 0), { shown: false, hot: false });
-  assert.deepEqual(handoffState("lofoten fjord", 0), { shown: true, hot: true });
-  assert.deepEqual(handoffState("lofoten fjord", 1), { shown: true, hot: false });
-  assert.deepEqual(handoffState("lofoten fjord", 12), { shown: true, hot: false });
-  assert.deepEqual(handoffState("kyoto", 0), { shown: true, hot: true });
-  assert.deepEqual(handoffState("kyoto", 3), { shown: true, hot: false });
+  assert.deepEqual(handoffState("", 0, 9), { shown: false, hot: false, message: false });
+  assert.deepEqual(handoffState("   ", 0, 9), { shown: false, hot: false, message: false });
+  assert.deepEqual(handoffState("lofoten fjord", 0, 9), { shown: true, hot: true, message: true });
+  assert.deepEqual(handoffState("lofoten fjord", 1, 9), { shown: true, hot: false, message: false });
+  assert.deepEqual(handoffState("lofoten fjord", 12, 12), { shown: true, hot: false, message: false });
+  assert.deepEqual(handoffState("kyoto", 0, 3), { shown: true, hot: true, message: true });
+  assert.deepEqual(handoffState("kyoto", 3, 3), { shown: true, hot: false, message: false });
+});
+
+test("a page with no cards keeps its own empty line, and Enter still searches the vault", () => {
+  assert.deepEqual(handoffState("kyoto", 0, 0), { shown: true, hot: true, message: false });
+  assert.deepEqual(handoffState("kyoto", 0, 1), { shown: true, hot: true, message: true });
+  assert.deepEqual(handoffState("", 0, 0), { shown: false, hot: false, message: false });
 });
 
 test("the empty page says what found nothing, in the words of its mode", () => {

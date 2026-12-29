@@ -22,7 +22,7 @@ export function foldKey(sectionId: string, page: { isHome: boolean; key: string 
 /** The page a fold key belongs to: its page key, or "home" for a plain section id. */
 export function foldPage(key: string): string {
   const at = key.search(/@(?:page|folder|note):/);
-  return at < 0 ? "home" : key.slice(at + 1);
+  return at < 0 ? "home" : key.slice(at + 1).replace(/:pictures$/, "");
 }
 
 /**

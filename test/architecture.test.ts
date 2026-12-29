@@ -168,6 +168,23 @@ test("the built stylesheet is current, within budget, balanced and carries its l
   const hidden = built.indexOf(".home-cards .hc-card.is-hidden { display: none; }");
   assert.ok(hidden > built.lastIndexOf('.home-cards[data-view="rows"] .hc-card {'), "hidden cards must stay hidden in rows");
   assert.ok(!/\.hc-sub\b(?!row)/.test(built), "the old .hc-sub class is retired");
+  const rules = [...bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({ selector: selector.trim(), body }));
+  const topLevel = (list: string) => list.split(/,(?![^(]*\))/).map((part) => part.trim());
+  const subject = (selector: string) => selector.split(/\s+(?![^(]*\))/).pop() ?? "";
+  const pictureCards = rules
+    .filter((rule) => /display\s*:/.test(rule.body))
+    .flatMap((rule) => topLevel(rule.selector).map((selector) => ({ selector, flex: /display\s*:\s*flex\b/.test(rule.body) })))
+    .filter(({ selector }) => subject(selector).includes(".is-picture"));
+  const branches = (selector: string) => topLevel(/^:is\(((?:[^()]|\([^()]*\))*)\)/.exec(selector)?.[1] ?? selector);
+  assert.ok(
+    pictureCards.some(({ selector, flex }) => {
+      const each = branches(selector);
+      if (!flex) return false;
+      return each.some((b) => b.includes('[data-design="row"]') && !b.includes("[data-view")) && each.some((b) => b.includes('[data-view="rows"]') && !b.includes("[data-design"));
+    }),
+    "picture rows in Row design and in List view each set their own display"
+  );
+  for (const { selector } of pictureCards) assert.ok(subject(selector).includes(":not(.is-hidden)"), `${selector} would show a card the filter hides`);
 });
 
 test("the manifest passes the directory's format checks", () => {

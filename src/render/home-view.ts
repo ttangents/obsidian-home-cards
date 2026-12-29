@@ -62,7 +62,7 @@ import { VIEW_MODES, effectiveSectionLayout, type ViewMode } from "../settings/s
 import type { SettingsAccess } from "../settings/store";
 import { applyAppearance } from "./appearance";
 import { handoffState, noMatchText, vaultSearchUri } from "./vault-search";
-import { applyTemplate, createNote, cardActions, rediscoverNote, type MarkActions } from "./actions";
+import { applyTemplate, createNote, cardActions, rediscoverNote, showMenu, type MarkActions } from "./actions";
 import type { BackgroundStore } from "./backgrounds";
 import type { TypifyIcons } from "./legacy-typify";
 import type { PageActions } from "./page-actions";
@@ -116,6 +116,7 @@ interface Shell {
   toggles: Map<ViewMode, HTMLElement>;
   contents: Map<boolean, HTMLElement>;
   pickerToggle: HTMLElement;
+  more: HTMLElement;
   pageSettings: HTMLElement;
   handoff: HTMLElement;
   handoffText: HTMLElement;
@@ -283,7 +284,8 @@ export class HomeView extends ItemView implements HoverParent {
       if (evt.key !== "Escape" || !this.picker) return;
       evt.preventDefault();
       this.closePicker();
-      this.shell?.pickerToggle.focus();
+      const shell = this.shell;
+      if (shell) (shell.pickerToggle.isShown() ? shell.pickerToggle : shell.more).focus();
     });
 
     // Keys work while this page has focus, through its own scope.
@@ -429,6 +431,7 @@ export class HomeView extends ItemView implements HoverParent {
     });
     // Escape clears the filter, then gives the keys back to the cards.
     search.addEventListener("keydown", (evt) => {
+      if (evt.isComposing) return;
       if (evt.key === "Enter" && this.shell?.handoff.hasClass("is-hot")) {
         evt.preventDefault();
         this.searchVault();
@@ -517,7 +520,7 @@ export class HomeView extends ItemView implements HoverParent {
       ] as const) {
         menu.addItem((item) => item.setTitle(title).setIcon(icon).onClick(() => btn.click()));
       }
-      menu.showAtMouseEvent(evt);
+      showMenu(menu, evt);
     });
 
     const notice = wrap.createDiv({ cls: "hc-update" });
@@ -537,7 +540,7 @@ export class HomeView extends ItemView implements HoverParent {
     body.createDiv({ cls: "hc-loading", text: "Composing…" });
 
     const live = liveRegion(wrap);
-    const shell = { root, search, greeting, dateline, toggles, contents, pickerToggle, pageSettings, handoff, handoffText, noMatch, noMatchText, notice, body, live };
+    const shell = { root, search, greeting, dateline, toggles, contents, pickerToggle, more, pageSettings, handoff, handoffText, noMatch, noMatchText, notice, body, live };
     this.paintMode(shell);
     return shell;
   }
@@ -866,6 +869,7 @@ export class HomeView extends ItemView implements HoverParent {
     this.stopDrawing();
     shell.body.replaceChildren();
     shell.body.createDiv({ cls: "hc-empty", text });
+    shell.noMatch.hide();
   }
 
   /** Draw the plan's sections into `parent`. */
@@ -1022,6 +1026,7 @@ export class HomeView extends ItemView implements HoverParent {
     // same cards each time, so calling this again draws nothing new.
     const sections = [...this.drawing.entries()];
     let matches = 0;
+    const cards = sections.reduce((sum, [, section]) => sum + section.cards.length, 0);
     const wants = sections.map(([id, section]) => this.wanted(id, section));
     firstDraw(wants).forEach((positions, i) => this.drawCards(sections[i][1], positions));
     for (const el of body.findAll(".hc-section")) {
@@ -1061,18 +1066,18 @@ export class HomeView extends ItemView implements HoverParent {
       this.staggered?.sync(el);
       section.shelf?.sync();
     }
-    this.paintHandoff(matches);
+    this.paintHandoff(matches, cards);
   }
 
-  private paintHandoff(matches: number): void {
+  private paintHandoff(matches: number, cards: number): void {
     const shell = this.shell;
     if (!shell) return;
-    const { shown, hot } = handoffState(this.query, matches);
+    const { shown, hot, message } = handoffState(this.query, matches, cards);
     shell.handoff.toggle(shown);
     shell.handoff.toggleClass("is-hot", hot);
     shell.handoffText.setText(`Search the vault for “${this.query.trim()}”`);
-    shell.noMatch.toggle(hot);
-    if (hot) shell.noMatchText.setText(noMatchText(this.query, !!this.ref.pictures));
+    shell.noMatch.toggle(message);
+    if (message) shell.noMatchText.setText(noMatchText(this.query, !!this.ref.pictures));
   }
 
   private searchVault(): void {

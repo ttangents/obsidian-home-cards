@@ -205,6 +205,32 @@ test("a note whose picture property names the picture titles its card before a n
   ]);
 });
 
+test("among notes alike, the newest changed titles a picture, whatever their order or path, and a tie goes by path", async () => {
+  const vault = fakeVault(
+    [
+      { path: "A/Early cover.md", fm: { cover: "dune.jpg" }, mtime: 100 },
+      { path: "B/Late text.md", embeds: ["dune.jpg"], mtime: 900 },
+      { path: "Z/Late cover.md", fm: { cover: "dune.jpg" }, mtime: 500 },
+      { path: "A/Early text.md", embeds: ["sand.jpg"], mtime: 100 },
+      { path: "Z/Late text.md", embeds: ["sand.jpg"], mtime: 500 },
+      { path: "Y/Abe.md", embeds: ["tie.jpg"], mtime: 300 },
+      { path: "X/Zed.md", embeds: ["tie.jpg"], mtime: 300 },
+      { path: "Z/Recent cover.md", fm: { cover: "dawn.jpg" }, mtime: 800 },
+      { path: "C/Busy text.md", embeds: ["dawn.jpg"], mtime: 990 },
+      { path: "A/Old cover.md", fm: { cover: "dawn.jpg" }, mtime: 200 },
+    ],
+    { attachments: [{ path: "dawn.jpg", ctime: 4 }, { path: "dune.jpg", ctime: 3 }, { path: "sand.jpg", ctime: 2 }, { path: "tie.jpg", ctime: 1 }] }
+  );
+  const page = await composePage(vault.app, defaultSettings(), { pictures: true });
+
+  assert.deepEqual(shown(page.sections[0]), [
+    ["dawn.jpg", "Recent cover", "dawn.jpg · 3 notes"],
+    ["dune.jpg", "Late cover", "dune.jpg · 3 notes"],
+    ["sand.jpg", "Late text", "sand.jpg · 2 notes"],
+    ["tie.jpg", "Zed", "tie.jpg · 2 notes"],
+  ]);
+});
+
 test("as a row, a picture keeps its picture and a note does not", async () => {
   const vault = fakeVault([{ path: "Book.md", embeds: ["jacket.jpg"] }], { attachments: ["jacket.jpg"] });
   const row = { ...defaultPicturesCard(), design: "row" as const };
@@ -228,6 +254,10 @@ test("as a row, a picture keeps its picture and a note does not", async () => {
   assert.equal(note.isPicture, false);
   assert.equal(note.imageSlot, "none");
   assert.equal(note.image, null);
+
+  const cover = await buildCard({ ...context, image: "cover", design: { ...defaultPicturesCard(), design: "cover" as const } }, vault.app.vault.getFileByPath("jacket.jpg")!);
+  assert.equal(cover.isPicture, true);
+  assert.equal(cover.imageSlot, "cover");
 });
 
 test("a picture's menu opens the notes that link to it and those that name it in a picture property", () => {

@@ -52,11 +52,11 @@ function propertyNames(vault: VaultSnapshot, settings: HomeCardsSettings): Names
 
 function titled(file: TFile, notes: readonly TFile[], settings: HomeCardsSettings, names: Names, otherwise: string): Ranked {
   if (!notes.length) return { file, lead: otherwise };
+  if (notes.length === 1) return { file, title: cleanTitle(notes[0].basename, settings), lead: file.name };
   const first = [...notes]
     .map((note) => ({ note, named: names(note, file) }))
     .sort((a, b) => Number(b.named) - Number(a.named) || b.note.stat.mtime - a.note.stat.mtime || collator.compare(a.note.path, b.note.path))[0].note;
-  const lead = notes.length === 1 ? file.name : `${file.name} · ${notes.length} notes`;
-  return { file, title: cleanTitle(first.basename, settings), lead };
+  return { file, title: cleanTitle(first.basename, settings), lead: `${file.name} · ${notes.length} notes` };
 }
 
 function newestFirst(entries: Iterable<Ranked>): Ranked[] {
@@ -67,10 +67,11 @@ function linkersOf(app: App, paths: ReadonlySet<string>): Map<string, TFile[]> {
   const found = new Map<string, TFile[]>();
   if (!paths.size) return found;
   for (const [source, targets] of Object.entries(app.metadataCache.resolvedLinks ?? {})) {
+    const hits = Object.keys(targets ?? {}).filter((target) => paths.has(target));
+    if (!hits.length) continue;
     const note = app.vault.getFileByPath(source);
     if (!isVaultNote(app, note)) continue;
-    for (const target of Object.keys(targets ?? {})) {
-      if (!paths.has(target)) continue;
+    for (const target of hits) {
       const list = found.get(target);
       if (list) list.push(note);
       else found.set(target, [note]);

@@ -14,14 +14,11 @@ body.is-phone .hc-wrap {
   padding-bottom: var(--size-4-8);
 }
 
-/* The masthead and the controls share a baseline row: the page's
-   identity on the left, the means to work it on the right. */
 .hc-top {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--size-4-4) var(--size-4-6);
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--size-4-4);
 }
 
 .hc-greeting {
@@ -46,22 +43,66 @@ body.is-phone .hc-wrap {
 .hc-controls {
   /* Anchors the background picker panel. */
   position: relative;
-  /* Right-aligned beside the masthead; when the header wraps on a
-     narrow pane, the row takes the full width and the filter grows. */
-  flex: 1 1 20em;
-  justify-content: flex-end;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--size-4-3);
   /* On narrow panes the row folds instead of overflowing. */
   flex-wrap: wrap;
 }
 
-input.hc-search {
-  flex: 1 1 auto;
+.hc-find {
+  flex: 1 1 16em;
   min-width: min(12em, 100%);
-  max-width: 24em;
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-2-2);
 }
+input.hc-search { width: 100%; }
+
+button.hc-handoff {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--size-4-2);
+  width: 100%;
+  height: auto;
+  min-height: var(--input-height);
+  padding: 0 var(--size-4-2);
+  border-radius: var(--_hc-radius-control);
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  text-align: start;
+  cursor: pointer;
+}
+button.hc-handoff:hover,
+button.hc-handoff:focus-visible {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+button.hc-handoff.is-hot {
+  background: hsla(var(--interactive-accent-hsl), 0.12);
+  color: var(--text-accent);
+}
+.hc-handoff-icon { display: flex; }
+.hc-handoff-icon .svg-icon { width: var(--icon-s); height: var(--icon-s); }
+.hc-handoff-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hc-handoff-key {
+  display: none;
+  font-size: var(--font-ui-smaller);
+  border: var(--border-width) solid currentColor;
+  border-radius: var(--radius-s);
+  padding: 0 var(--size-2-2);
+}
+.hc-handoff.is-hot .hc-handoff-key { display: inline-block; }
 
 /* The layout switch: one compact segmented control, Obsidian's own
    pattern for a choice among modes. */
@@ -112,6 +153,16 @@ input.hc-search {
   gap: var(--size-2-1);
 }
 .hc-tools .clickable-icon { color: var(--text-faint); }
+.hc-tools .hc-more { display: none; }
+
+body.is-phone .hc-find { flex-basis: 100%; }
+body.is-phone .hc-tools { margin-inline-start: auto; }
+body.is-phone .hc-tools .hc-foldable { display: none; }
+body.is-phone .hc-tools .hc-more { display: flex; }
+body.is-phone input.hc-search,
+body.is-phone button.hc-handoff { min-height: 44px; }
+body.is-phone .hc-seg button { min-width: 44px; height: 40px; }
+body.is-phone .hc-tools .clickable-icon { min-width: 44px; min-height: 44px; justify-content: center; }
 .hc-tools .clickable-icon:hover,
 .hc-tools .clickable-icon:focus-visible,
 .hc-tools .clickable-icon.is-active { color: var(--icon-color-hover); }

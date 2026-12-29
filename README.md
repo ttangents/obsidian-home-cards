@@ -24,7 +24,7 @@ Home Cards works on desktop and mobile with Obsidian 1.13.1 or later.
 - Show any base as cards. Bases gains a Home cards view, with one section per group.
 - See the pictures behind any page. Switch a page from Notes to Pictures to see the pictures its notes use, wherever you keep them, and which notes use each one.
 - Pin, snooze and pass over notes. Home Cards keeps these marks in its own settings and leaves your notes alone.
-- Move around from the keyboard: / filters the cards, j and k move between them, and Enter opens one.
+- Move around from the keyboard: / filters the cards, j and k move between them, and Enter opens one. When nothing on the page matches, Enter hands your words to Obsidian's Search.
 
 ![Dragging a project from Waiting to Active sets its status](docs/move-card.gif)
 

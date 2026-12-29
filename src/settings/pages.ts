@@ -126,6 +126,14 @@ function fromRecord(settings: Pick<HomeCardsSettings, "sections">, page: NamedPa
  * no longer exists; the view then says so, and the tab stays until the
  * user closes it.
  */
+export type QuickSettings = "home-sections" | "page-settings" | "pictures-look";
+
+export function quickSettingsFor(page: ResolvedPage): QuickSettings | null {
+  if (page.note) return null;
+  if (page.pictures) return "pictures-look";
+  return page.isHome ? "home-sections" : "page-settings";
+}
+
 export function resolvePage(
   settings: Pick<HomeCardsSettings, "sections" | "pages">,
   ref: PageRef

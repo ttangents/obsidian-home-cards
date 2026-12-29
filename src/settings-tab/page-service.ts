@@ -4,6 +4,7 @@
  * settings/pages.ts; the editor in page-modal.ts.
  */
 
+import { HomeSectionsModal } from "./home-sections-modal";
 import { Notice } from "obsidian";
 import type { PageActions } from "../render/page-actions";
 import { VIEW_TYPE_HOME } from "../render/home-view";
@@ -84,7 +85,11 @@ export class PageService implements PageActions {
       return;
     }
     const resolved = resolvePage(store.settings, ref);
-    if (!resolved || resolved.isHome || resolved.note) return;
+    if (!resolved || resolved.note) return;
+    if (resolved.isHome) {
+      new HomeSectionsModal(this.context, () => void store.flush()).open();
+      return;
+    }
     if (resolved.record) {
       new PageModal(this.context, resolved.record, "edit", () => void store.flush()).open();
       return;

@@ -87,7 +87,8 @@ Snooze a card for a week or a month, or tell Rediscover to pass a note over. Hom
 
 | Key | What it does |
 |---|---|
-| / | Filters the cards |
+| / | Filters the cards on the page |
+| Enter, in the filter | Searches the whole vault when no card on the page matches |
 | j and k, or the arrow keys | Move between cards |
 | Enter | Opens a card. Add Cmd or Ctrl to open it in a new tab |
 | Space | Previews a card |
@@ -97,7 +98,10 @@ Snooze a card for a week or a month, or tell Rediscover to pass a note over. Hom
 
 - Right-click a card for Obsidian's file menu plus Home Cards' own actions.
 - Hold Cmd or Ctrl over a card to preview it, through the Page Preview core plugin. A middle click opens it in a new tab.
+- The box at the top filters the cards on the page. Once you type, a line under it reads **Search the vault for** your words, and opens Obsidian's Search pane with them. When no card on the page matches, the line lights up and Enter does the same.
 - In the header, New note creates a note wherever Obsidian's settings put new notes. Rediscover opens a random note you haven't changed in months. Pages opens the page picker, so you can jump to any other page.
+- The quick settings button opens what shapes the page in front of you: the home page's sections on the home page, the page's settings on a named, folder, tag or property page, and the Pictures look on any page that shows Pictures. A note's page has none, because its sections come from the note's links.
+- On a phone, Pages, New note, Rediscover, Background and Recompose sit under the More button.
 - Click a section's heading to fold it, and the page remembers. "See more" under a section shows another section's worth of matches, up to three times. "Show fewer" puts them back.
 
 ## More pages
@@ -122,7 +126,7 @@ Right-click a note and choose "Open Home Cards page", or run "Open page for curr
 
 ### Pictures
 
-Every page's header has a **Notes** and **Pictures** switch. Pictures shows the pictures the page's notes use, as image properties or embedded images, wherever the files are stored. The home page shows every picture in the vault. A folder's page also shows the pictures stored in that folder. A note's page shows the note's own pictures, then those of the notes it links to. Each card says which notes use the picture, and its menu opens them. Click a card to open the picture. One design and layout serves every Pictures page. Change it under **Cards → Pictures look** in settings, or from the page settings button on a named, folder, tag or property page while it shows Pictures.
+Every page's header has a **Notes** and **Pictures** switch. Pictures shows the pictures the page's notes use, as image properties or embedded images, wherever the files are stored. The home page shows every picture in the vault. A folder's page also shows the pictures stored in that folder. A note's page shows the note's own pictures, then those of the notes it links to. Each card says which notes use the picture, and its menu opens them. Click a card to open the picture. One design and layout serves every Pictures page. Change it under **Cards → Pictures look** in settings, or from the quick settings button on any page that shows Pictures, except a note's page.
 
 A base filtered to image files, such as `file.ext == "png"`, shows them as picture cards in the same way.
 

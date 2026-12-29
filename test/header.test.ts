@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import { quickSettingsFor, resolvePage, withPictures, type PageRef } from "../src/settings/pages";
+import { blankScope, defaultSettings } from "../src/settings/schema";
+import { handoffState, vaultSearchUri } from "../src/render/vault-search";
+
+test("the hand-off opens Obsidian search in this vault with the words as typed", () => {
+  assert.equal(vaultSearchUri("Plugin Playground", "lofoten fjord"), "obsidian://search?vault=Plugin%20Playground&query=lofoten%20fjord");
+  assert.equal(
+    vaultSearchUri("Notes & more", 'tag:#trip "red cabins"?'),
+    "obsidian://search?vault=Notes%20%26%20more&query=tag%3A%23trip%20%22red%20cabins%22%3F"
+  );
+  assert.equal(vaultSearchUri("Vibes", "  kyoto  "), "obsidian://search?vault=Vibes&query=kyoto");
+});
+
+test("the hand-off line shows once there are words, and lights up when no card matches", () => {
+  assert.deepEqual(handoffState("", 0), { shown: false, hot: false });
+  assert.deepEqual(handoffState("   ", 0), { shown: false, hot: false });
+  assert.deepEqual(handoffState("kyoto", 1), { shown: true, hot: false });
+  assert.deepEqual(handoffState("lofoten fjord", 0), { shown: true, hot: true });
+});
+
+test("quick settings opens the same kind of thing in Notes and Pictures on each page, and nothing on a note's page", () => {
+  const settings = { ...defaultSettings(), pages: [{ id: "reading", name: "Reading", scope: blankScope(), sections: null, cssClass: "" }] };
+  const target = (ref: PageRef) => {
+    const page = resolvePage(settings, ref);
+    assert.ok(page);
+    return quickSettingsFor(page);
+  };
+  const cases: [PageRef, string | null, string | null][] = [
+    [{}, "home-sections", "pictures-look"],
+    [{ page: "reading" }, "page-settings", "pictures-look"],
+    [{ folder: "Trips" }, "page-settings", "pictures-look"],
+    [{ note: "Trip.md" }, null, null],
+  ];
+  for (const [ref, notes, pictures] of cases) {
+    assert.equal(target(withPictures(ref, false)), notes, JSON.stringify(ref));
+    assert.equal(target(withPictures(ref, true)), pictures, JSON.stringify(ref));
+    assert.equal(notes === null, pictures === null);
+  }
+});

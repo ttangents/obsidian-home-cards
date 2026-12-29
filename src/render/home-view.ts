@@ -18,6 +18,7 @@
 
 import {
   ItemView,
+  Menu,
   Notice,
   Scope,
   setIcon,
@@ -50,14 +51,17 @@ import {
   sameRef,
   scopeSummary,
   stateFromRef,
+  quickSettingsFor,
   withPictures,
   type PageRef,
+  type QuickSettings,
   type ResolvedPage,
 } from "../settings/pages";
 import { sectionCardDesign } from "../settings/normalize";
 import { VIEW_MODES, effectiveSectionLayout, type ViewMode } from "../settings/schema";
 import type { SettingsAccess } from "../settings/store";
 import { applyAppearance } from "./appearance";
+import { handoffState, vaultSearchUri } from "./vault-search";
 import { applyTemplate, createNote, cardActions, rediscoverNote, type MarkActions } from "./actions";
 import type { BackgroundStore } from "./backgrounds";
 import type { TypifyIcons } from "./legacy-typify";
@@ -112,8 +116,9 @@ interface Shell {
   toggles: Map<ViewMode, HTMLElement>;
   contents: Map<boolean, HTMLElement>;
   pickerToggle: HTMLElement;
-  /** Opens the page's settings; shown on every page but the home page. */
   pageSettings: HTMLElement;
+  handoff: HTMLElement;
+  handoffText: HTMLElement;
   /** The home page's notice after an update; see whats-new.ts. */
   notice: HTMLElement;
   body: HTMLElement;
@@ -126,6 +131,12 @@ interface OpenPicker {
   panel: HTMLElement;
   grid: BackgroundPicker;
 }
+
+const QUICK_SETTINGS_LABEL: Readonly<Record<QuickSettings, string>> = {
+  "home-sections": "Home page sections",
+  "page-settings": "Page settings",
+  "pictures-look": "Pictures look",
+};
 
 export class HomeView extends ItemView implements HoverParent {
   /** The open hover preview, if any; Obsidian manages it. */
@@ -397,10 +408,18 @@ export class HomeView extends ItemView implements HoverParent {
     const dateline = masthead.createDiv({ cls: "hc-dateline" });
 
     const controls = top.createDiv({ cls: "hc-controls" });
-    const search = controls.createEl("input", {
+    const find = controls.createDiv({ cls: "hc-find" });
+    const search = find.createEl("input", {
       cls: "hc-search",
-      attr: { type: "search", placeholder: "Filter notes…", spellcheck: "false" },
+      attr: { type: "search", placeholder: "Filter this page…", spellcheck: "false" },
     });
+    const handoff = find.createEl("button", { cls: "hc-handoff" });
+    setIcon(handoff.createSpan({ cls: "hc-handoff-icon" }), "search");
+    const handoffText = handoff.createSpan({ cls: "hc-handoff-text" });
+    const handoffKey = handoff.createSpan({ cls: "hc-handoff-key", text: "Enter" });
+    handoffKey.setAttr("aria-hidden", "true");
+    handoff.hide();
+    handoff.addEventListener("click", () => this.searchVault());
     search.setAttr("aria-keyshortcuts", "/");
     search.addEventListener("input", () => {
       this.query = search.value;
@@ -408,6 +427,11 @@ export class HomeView extends ItemView implements HoverParent {
     });
     // Escape clears the filter, then gives the keys back to the cards.
     search.addEventListener("keydown", (evt) => {
+      if (evt.key === "Enter" && this.shell?.handoff.hasClass("is-hot")) {
+        evt.preventDefault();
+        this.searchVault();
+        return;
+      }
       if (evt.key !== "Escape") return;
       if (search.value) {
         search.value = "";
@@ -454,21 +478,21 @@ export class HomeView extends ItemView implements HoverParent {
       btn.addEventListener("click", (evt) => run(paneFor(evt)));
       return btn;
     };
-    action("hc-pages", "Pages", "files", () => {
+    const pages = action("hc-pages hc-foldable", "Pages", "files", () => {
       pickPage(this.app, this.services.store, this.services.pages);
     });
-    action("hc-new-note", "New note", "square-pen", (where) => {
+    const newNote = action("hc-new-note hc-foldable", "New note", "square-pen", (where) => {
       const page = this.page();
       void createNote(this.app, where, page ? templateForScope(page.scope) : undefined);
     });
-    action("hc-rediscover", "Rediscover a note", "shuffle", (where) => {
+    const rediscover = action("hc-rediscover hc-foldable", "Rediscover a note", "shuffle", (where) => {
       const page = this.page();
       rediscoverNote(this.app, this.services.store.settings, where, page ? compilePageScope(page.scope) : null);
     });
     const pageSettings = action("hc-page-settings", "Page settings", "sliders-horizontal", () =>
       this.services.pages.edit(this.ref)
     );
-    const pickerToggle = button(tools, "Background", "swatch-book", "hc-picker-toggle clickable-icon");
+    const pickerToggle = button(tools, "Background", "swatch-book", "hc-picker-toggle hc-foldable clickable-icon");
     pickerToggle.setAttrs({ "aria-haspopup": "dialog", "aria-expanded": "false" });
     // Older Obsidian builds ship a Lucide set without swatch-book.
     if (!pickerToggle.firstElementChild) setIcon(pickerToggle, "palette");
@@ -476,8 +500,23 @@ export class HomeView extends ItemView implements HoverParent {
       if (this.picker) this.closePicker();
       else this.openPicker(controls, pickerToggle);
     });
-    const recompose = button(tools, "Recompose", "refresh-cw", "hc-reload clickable-icon");
+    const recompose = button(tools, "Recompose", "refresh-cw", "hc-reload hc-foldable clickable-icon");
     recompose.addEventListener("click", () => void this.recomposeNow(recompose));
+    const more = button(tools, "More", "more-horizontal", "hc-more clickable-icon");
+    more.setAttr("aria-haspopup", "menu");
+    more.addEventListener("click", (evt) => {
+      const menu = new Menu();
+      for (const [title, icon, btn] of [
+        ["Pages", "files", pages],
+        ["New note", "square-pen", newNote],
+        ["Rediscover a note", "shuffle", rediscover],
+        ["Background", "swatch-book", pickerToggle],
+        ["Recompose", "refresh-cw", recompose],
+      ] as const) {
+        menu.addItem((item) => item.setTitle(title).setIcon(icon).onClick(() => btn.click()));
+      }
+      menu.showAtMouseEvent(evt);
+    });
 
     const notice = wrap.createDiv({ cls: "hc-update" });
     notice.hide();
@@ -491,7 +530,7 @@ export class HomeView extends ItemView implements HoverParent {
     body.createDiv({ cls: "hc-loading", text: "Composing…" });
 
     const live = liveRegion(wrap);
-    const shell = { root, search, greeting, dateline, toggles, contents, pickerToggle, pageSettings, notice, body, live };
+    const shell = { root, search, greeting, dateline, toggles, contents, pickerToggle, pageSettings, handoff, handoffText, notice, body, live };
     this.paintMode(shell);
     return shell;
   }
@@ -500,9 +539,9 @@ export class HomeView extends ItemView implements HoverParent {
     const s = this.services.store.settings;
     const home = page?.isHome ?? false;
     const pictures = page?.pictures === true;
-    shell.pageSettings.toggle(page !== null && !home && !page.note);
-    setTooltip(shell.pageSettings, pictures ? "Pictures look" : "Page settings", { placement: "bottom" });
-    shell.search.placeholder = pictures ? "Filter pictures…" : "Filter notes…";
+    const quick = page ? quickSettingsFor(page) : null;
+    shell.pageSettings.toggle(quick !== null);
+    if (quick) setTooltip(shell.pageSettings, QUICK_SETTINGS_LABEL[quick], { placement: "bottom" });
     for (const [shows, btn] of shell.contents) {
       btn.toggleClass("is-active", shows === pictures);
       btn.setAttr("aria-pressed", String(shows === pictures));
@@ -975,6 +1014,7 @@ export class HomeView extends ItemView implements HoverParent {
     // opening, its first cards; with a filter, its first matches. The
     // same cards each time, so calling this again draws nothing new.
     const sections = [...this.drawing.entries()];
+    let matches = 0;
     const wants = sections.map(([id, section]) => this.wanted(id, section));
     firstDraw(wants).forEach((positions, i) => this.drawCards(sections[i][1], positions));
     for (const el of body.findAll(".hc-section")) {
@@ -1002,6 +1042,7 @@ export class HomeView extends ItemView implements HoverParent {
         card.toggleClass("is-hidden", !shown[Number(card.dataset.hcIndex ?? "0")]);
       }
       const count = shown.filter(Boolean).length;
+      matches += count;
       el.find(".hc-count")?.setText(String(count));
       const canMore = limit < section.cards.length;
       const canFewer = limit > section.base;
@@ -1013,6 +1054,21 @@ export class HomeView extends ItemView implements HoverParent {
       this.staggered?.sync(el);
       section.shelf?.sync();
     }
+    this.paintHandoff(matches);
+  }
+
+  private paintHandoff(matches: number): void {
+    const shell = this.shell;
+    if (!shell) return;
+    const { shown, hot } = handoffState(this.query, matches);
+    shell.handoff.toggle(shown);
+    shell.handoff.toggleClass("is-hot", hot);
+    shell.handoffText.setText(`Search the vault for “${this.query.trim()}”`);
+  }
+
+  private searchVault(): void {
+    if (!this.query.trim()) return;
+    activeWindow.open(vaultSearchUri(this.app.vault.getName(), this.query));
   }
 
 }

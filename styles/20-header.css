@@ -154,9 +154,6 @@ button.hc-handoff.is-hot {
   box-shadow: var(--input-shadow);
 }
 
-/* Page actions: icons in Obsidian's clickable-icon style, faint at
-   rest, full strength under the pointer or the keyboard. They keep
-   the theme's hit area. */
 .hc-tools {
   flex: none;
   display: flex;
@@ -164,7 +161,19 @@ button.hc-handoff.is-hot {
   min-height: var(--input-height);
   gap: var(--size-2-1);
 }
-.hc-tools .clickable-icon { color: var(--text-faint); }
+.hc-tools .clickable-icon { color: var(--icon-color); }
+.home-cards[data-pattern] .hc-seg {
+  background: color-mix(in srgb, var(--background-primary) 72%, var(--background-modifier-hover));
+}
+.home-cards[data-pattern] .hc-tools {
+  box-sizing: border-box;
+  padding-inline: var(--size-2-1);
+  background: color-mix(in srgb, var(--background-primary) 78%, transparent);
+  border-radius: var(--_hc-radius-control);
+  box-shadow: inset 0 0 0 var(--border-width) var(--background-modifier-border);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
 .hc-tools .hc-more { display: none; }
 
 body.is-phone .hc-find { flex-basis: 100%; }
@@ -214,9 +223,8 @@ body.is-phone .hc-tools .clickable-icon { min-width: 44px; min-height: 44px; jus
   background-size: auto, 160px auto;
 }
 .hc-picker .hc-swatch-label {
+  width: 100%;
   max-width: 76px;
-  text-align: center;
-  overflow-wrap: anywhere;
 }
 
 

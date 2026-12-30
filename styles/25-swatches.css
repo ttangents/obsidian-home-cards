@@ -21,6 +21,7 @@ button.hc-swatch-item {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: flex-start;
   gap: var(--size-2-2);
   cursor: pointer;
 }
@@ -51,7 +52,16 @@ button.hc-swatch-item {
   border: 2px solid var(--interactive-accent);
 }
 .hc-swatch-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: 108px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: center;
   font-size: var(--font-ui-smaller);
+  line-height: var(--line-height-tight);
   color: var(--text-muted);
 }
 .hc-swatch-item.is-selected .hc-swatch-label {

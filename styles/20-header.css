@@ -136,7 +136,7 @@ button.hc-handoff.is-hot {
   border-radius: calc(var(--_hc-radius-control) - 1px);
   background: transparent;
   box-shadow: none;
-  color: var(--text-faint);
+  color: var(--text-muted);
   cursor: pointer;
 }
 .hc-seg .svg-icon,
@@ -145,7 +145,7 @@ button.hc-handoff.is-hot {
   height: var(--icon-s);
   stroke-width: var(--icon-s-stroke-width);
 }
-.hc-seg button:hover { color: var(--text-muted); }
+.hc-seg button:hover { color: var(--text-normal); }
 .hc-seg button.is-active {
   background: var(--background-primary);
   color: var(--text-normal);

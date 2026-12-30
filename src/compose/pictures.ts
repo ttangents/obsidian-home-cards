@@ -138,7 +138,10 @@ export function rankPictures(vault: VaultSnapshot, cfg: SectionConfig & { kind: 
     const users = usersOf(vault.app, new Set(own.map((file) => file.path)), settings.imageProperties);
     return own.map((file) => {
       const others = (users.get(file.path)?.using ?? []).filter((other) => other.path !== note.path);
-      return titled(file, others, settings, names, "In this note", [note]);
+      const card = titled(file, others, settings, names, "In this note", [note]);
+      if (!card.title) return card;
+      const more = others.length > 1 ? ` and ${others.length - 1} more` : "";
+      return { ...card, lead: `Also in ${card.title}${more} · ${file.name}` };
     });
   }
   const linked = [...(vault.links().out.get(note.path) ?? [])]

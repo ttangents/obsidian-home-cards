@@ -158,7 +158,7 @@ test("a note shows its own pictures in its order, then its links' pictures witho
   assert.deepEqual(shown(page.sections[0]), [
     ["hero.png", "hero", "In this note"],
     ["second.jpg", "second", "In this note"],
-    ["first.jpg", "Kyoto", "first.jpg"],
+    ["first.jpg", "Kyoto", "Also in Kyoto · first.jpg"],
   ]);
   assert.deepEqual(shown(page.sections[1]), [
     ["deer.jpg", "Nara", "deer.jpg"],
@@ -245,6 +245,48 @@ test("a note whose picture property names the picture titles its card before a n
     ["loom.jpg", "Tour", "loom.jpg · 2 notes"],
     ["map.jpg", "Tour", "map.jpg"],
   ]);
+});
+
+test("on a note's page, a picture titled by another note says it is also in that note", async () => {
+  const vault = fakeVault(
+    [
+      { path: "People/Ada Lovelace.md", fm: { cover: "ada.jpg" }, mtime: 100 },
+      { path: "What Note G computes.md", embeds: ["ada.jpg"], mtime: 900 },
+      { path: "Tour.md", fm: { cover: "map.jpg" }, embeds: ["ada.jpg", "loom.jpg", "engine.jpg"], mtime: 950 },
+      { path: "Weaving.md", embeds: ["loom.jpg"], mtime: 400 },
+      { path: "Machines/Babbage.md", fm: { image: "[[engine.jpg]]" }, mtime: 50 },
+      { path: "Machines/Difference.md", embeds: ["engine.jpg"], mtime: 300 },
+      { path: "Machines/Analytical.md", embeds: ["engine.jpg"], mtime: 200 },
+    ],
+    {
+      attachments: [{ path: "ada.jpg", ctime: 3 }, { path: "engine.jpg", ctime: 2 }, { path: "loom.jpg", ctime: 1 }, { path: "map.jpg", ctime: 0 }],
+      links: {
+        "What Note G computes.md": { "ada.jpg": 1 },
+        "Tour.md": { "ada.jpg": 1, "loom.jpg": 1, "engine.jpg": 1 },
+        "Weaving.md": { "loom.jpg": 1 },
+        "Machines/Difference.md": { "engine.jpg": 1 },
+        "Machines/Analytical.md": { "engine.jpg": 1 },
+      },
+    }
+  );
+  const tour = await composePage(vault.app, defaultSettings(), { pictures: true, note: "Tour.md" });
+
+  assert.deepEqual(shown(tour.sections[0]), [
+    ["map.jpg", "map", "In this note"],
+    ["ada.jpg", "Ada Lovelace", "Also in Ada Lovelace and 1 more · ada.jpg"],
+    ["loom.jpg", "Weaving", "Also in Weaving · loom.jpg"],
+    ["engine.jpg", "Babbage", "Also in Babbage and 2 more · engine.jpg"],
+  ]);
+
+  const leads = (page: { sections: { cards: { file: { path: string }; title: string; reason: string }[] }[] }) =>
+    Object.fromEntries(shown(page.sections[0]).map(([path, title, reason]) => [path, [title, reason]]));
+  const everything = await composePage(vault.app, defaultSettings(), { pictures: true });
+  assert.deepEqual(leads(everything)["ada.jpg"], ["Ada Lovelace", "ada.jpg · 3 notes"]);
+  assert.deepEqual(leads(everything)["loom.jpg"], ["Tour", "loom.jpg · 2 notes"]);
+  assert.deepEqual(leads(everything)["engine.jpg"], ["Babbage", "engine.jpg · 4 notes"]);
+
+  const machines = await composePage(vault.app, defaultSettings(), { pictures: true, scope: scope({ kind: "folder", folder: "Machines" }) });
+  assert.deepEqual(leads(machines), { "engine.jpg": ["Babbage", "engine.jpg · 3 notes"] });
 });
 
 test("among notes alike, the newest changed titles a picture, whatever their order or path, and a tie goes by path", async () => {
@@ -341,7 +383,7 @@ test("a picture named only as a plain path in a property still counts as used", 
   const note = await composePage(vault.app, defaultSettings(), { pictures: true, note: "Trip.md" });
 
   assert.deepEqual(shown(folder.sections[0]), [["Gallery/vestrahorn.jpg", "Dusk", "vestrahorn.jpg"]]);
-  assert.deepEqual(shown(note.sections[0]), [["Attachments/beach.jpg", "Beach day", "beach.jpg"]]);
+  assert.deepEqual(shown(note.sections[0]), [["Attachments/beach.jpg", "Beach day", "Also in Beach day · beach.jpg"]]);
 });
 
 test("a Pictures tab keeps its page and switch through a restart", () => {

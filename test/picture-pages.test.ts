@@ -424,3 +424,100 @@ test("one Pictures look is stored, falls back when missing or damaged, and survi
   const restarted = normalizeSettingsV4(JSON.parse(JSON.stringify(fresh)));
   assert.deepEqual(restarted.picturesCard, fresh.picturesCard);
 });
+
+const sharedVault = () => fakeVault(
+  [
+    { path: "Trips/Kyoto.md", tags: ["japan"], fm: { cover: "temple.jpg" }, embeds: ["garden.jpg"], mtime: 300 },
+    { path: "Trips/Nara.md", tags: ["japan"], embeds: ["garden.jpg", "deer.jpg"], mtime: 500 },
+    { path: "Credits.md", mtime: 900 },
+    { path: "Index.md", fm: { image: "[[deer.jpg]]" }, embeds: ["temple.jpg"], mtime: 100 },
+    { path: "Album.md", fm: { cover: "Trips/map.png" }, mtime: 700 },
+  ],
+  {
+    attachments: ["temple.jpg", "garden.jpg", "deer.jpg", "Trips/map.png", "Trips/loose.jpg", "Trips/quoted.jpg"],
+    links: {
+      "Trips/Kyoto.md": { "temple.jpg": 1, "garden.jpg": 1, "Trips/Nara.md": 1 },
+      "Trips/Nara.md": { "garden.jpg": 1, "deer.jpg": 1 },
+      "Credits.md": { "garden.jpg": 1, "temple.jpg": 1, "Trips/quoted.jpg": 1 },
+      "Index.md": { "deer.jpg": 1, "temple.jpg": 1 },
+    },
+  }
+);
+
+test("every kind of Pictures page hands each card the notes its menu offers, so opening the menu walks nothing", async () => {
+  const vault = sharedVault();
+  const settings = { ...defaultSettings(), dedupe: false };
+  const pages = {
+    home: await composePage(vault.app, settings, { pictures: true }),
+    folder: await composePage(vault.app, settings, { pictures: true, scope: scope({ kind: "folder", folder: "Trips" }) }),
+    tag: await composePage(vault.app, settings, { pictures: true, scope: scope({ kind: "tag", tag: "japan" }) }),
+    note: await composePage(vault.app, settings, { pictures: true, note: "Trips/Kyoto.md" }),
+  };
+  const walked: string[] = [];
+  const idle = {
+    ...vault.app,
+    vault: { ...vault.app.vault, getMarkdownFiles: () => { walked.push("notes"); return []; }, getFiles: () => { walked.push("files"); return []; } },
+    metadataCache: { ...vault.app.metadataCache, get resolvedLinks() { walked.push("links"); return {}; } },
+  } as unknown as typeof vault.app;
+  const expected: Record<string, string[]> = {
+    "temple.jpg": ["Trips/Kyoto.md", "Index.md", "Credits.md"],
+    "garden.jpg": ["Trips/Nara.md", "Trips/Kyoto.md", "Credits.md"],
+    "deer.jpg": ["Trips/Nara.md", "Index.md"],
+    "Trips/map.png": ["Album.md"],
+    "Trips/quoted.jpg": ["Credits.md"],
+    "Trips/loose.jpg": [],
+  };
+  const shownOn: Record<string, string[]> = {
+    home: Object.keys(expected),
+    folder: Object.keys(expected),
+    tag: ["temple.jpg", "garden.jpg", "deer.jpg"],
+    note: ["temple.jpg", "garden.jpg", "deer.jpg"],
+  };
+  for (const [kind, page] of Object.entries(pages)) {
+    const cards = page.sections.flatMap((section) => section.cards);
+    assert.deepEqual(cards.map((card) => card.file.path).sort(), [...shownOn[kind]].sort(), kind);
+    for (const { file, users } of cards) {
+      assert.ok(users, `${kind}: ${file.path}`);
+      assert.deepEqual(pictureUsers(idle, file, settings.imageProperties, users).map((note) => note.path), expected[file.path], `${kind}: ${file.path}`);
+      assert.deepEqual(pictureUsers(vault.app, file, settings.imageProperties).map((note) => note.path), expected[file.path], file.path);
+    }
+  }
+  assert.deepEqual(walked, []);
+  const notes = await composePage(vault.app, settings, {});
+  assert.ok(notes.sections.flatMap((section) => section.cards).every((card) => card.users === undefined));
+});
+
+test("a menu opened after a note was deleted does not offer it", async () => {
+  const vault = sharedVault();
+  const page = await composePage(vault.app, defaultSettings(), { pictures: true });
+  const garden = page.sections[0].cards.find((card) => card.file.path === "garden.jpg");
+  assert.ok(garden);
+  const find = vault.app.vault.getAbstractFileByPath.bind(vault.app.vault);
+  vault.app.vault.getAbstractFileByPath = (path) => (path === "Trips/Nara.md" ? null : find(path));
+  assert.deepEqual(pictureUsers(vault.app, garden.file, "cover, image", garden.users).map((note) => note.path), ["Trips/Kyoto.md", "Credits.md"]);
+});
+
+test("a whole-vault Pictures page lists the vault's notes once, and reads a note's picture properties once however many pictures it shares", async () => {
+  const count = 40;
+  const names = Array.from({ length: count }, (_, i) => `p${i}.jpg`);
+  const vault = fakeVault(
+    [{ path: "A.md", fm: { cover: "p0.jpg" }, embeds: names, mtime: 1 }, { path: "B.md", fm: { cover: "p1.jpg" }, embeds: names, mtime: 2 }],
+    { attachments: [...names, "loose.jpg"], links: { "A.md": { "loose.jpg": 1 } } }
+  );
+  let lists = 0;
+  let lookups = 0;
+  const getMarkdownFiles = vault.app.vault.getMarkdownFiles.bind(vault.app.vault);
+  const getFirstLinkpathDest = vault.app.metadataCache.getFirstLinkpathDest.bind(vault.app.metadataCache);
+  vault.app.vault.getMarkdownFiles = () => { lists++; return getMarkdownFiles(); };
+  vault.app.metadataCache.getFirstLinkpathDest = (link, from) => { lookups++; return getFirstLinkpathDest(link, from); };
+  const page = await composePage(vault.app, defaultSettings(), { pictures: true });
+
+  const cards = Object.fromEntries(shown(page.sections[0]).map(([path, title, reason]) => [path, [title, reason]]));
+  assert.deepEqual(cards["p0.jpg"], ["A", "p0.jpg · 2 notes"]);
+  assert.deepEqual(cards["p1.jpg"], ["B", "p1.jpg · 2 notes"]);
+  assert.deepEqual(cards["p2.jpg"], ["B", "p2.jpg · 2 notes"]);
+  assert.deepEqual(cards["loose.jpg"], ["loose", "Linked from A"]);
+  assert.equal(lists, 1);
+  const once = 2 * (count + 1);
+  assert.ok(lookups <= once + 2, `${lookups} link lookups for ${once} links`);
+});

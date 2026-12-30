@@ -8,7 +8,7 @@ import type { TFile } from "obsidian";
 import { emptyMarks, isPictureKind, type HomeCardsSettings, type NoteMarks, type SectionConfig } from "../settings/schema";
 import { compileConditions } from "./conditions";
 import { continueWorking } from "./continue";
-import { rankPictures } from "./pictures";
+import { rankPictures, type PictureUsers } from "./pictures";
 import { rediscover } from "./rediscover";
 import { rankToday } from "./today";
 import { relatedToRecent } from "./related";
@@ -26,6 +26,7 @@ export interface Ranked {
   lead?: string;
   title?: string;
   words?: string;
+  users?: PictureUsers;
 }
 
 /**

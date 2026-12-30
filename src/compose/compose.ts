@@ -160,9 +160,13 @@ export async function composePage(
         deks,
       };
       const lazy: CardContext = { ...ctx, deks: undefined };
+      const draw = async (context: CardContext, r: Ranked): Promise<CardItem> => {
+        const card = await buildCard(context, r.file, r.lead, r.title, r.words);
+        return r.users ? { ...card, users: r.users } : card;
+      };
       const [cards, more] = await Promise.all([
-        Promise.all(picked.map((r) => buildCard(ctx, r.file, r.lead, r.title, r.words))),
-        Promise.all(extras[i].map((r) => buildCard(lazy, r.file, r.lead, r.title, r.words))),
+        Promise.all(picked.map((r) => draw(ctx, r))),
+        Promise.all(extras[i].map((r) => draw(lazy, r))),
       ]);
       return { config: cfg, cards, more, claimed };
     })

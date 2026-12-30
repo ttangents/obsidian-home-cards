@@ -159,7 +159,7 @@ function showFileMenu(
   open("Open to the right", "separator-vertical", "split");
   const name = file.basename;
   if (!isVaultNote(app, file)) {
-    const users = pictureUsers(app, file, pictureProperties);
+    const users = pictureUsers(app, file, pictureProperties, context.pictureUsers);
     const openNote = (note: TFile) => void app.workspace.getLeaf(false).openFile(note);
     for (const note of users.slice(0, MENU_NOTES)) {
       menu.addItem((item) =>

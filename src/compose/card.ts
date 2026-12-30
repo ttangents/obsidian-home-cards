@@ -8,6 +8,7 @@ import { leavesOutMissingPictures, type CardImage, type HomeCardsSettings, type 
 import type { CardField } from "./base-fields";
 import { fieldLabel, fieldValue } from "./conditions";
 import { pictureStandIn, type CardPicture, type CardPictureSelection, type PictureStandIn, IMAGE_FILE } from "./images";
+import type { PictureUsers } from "./pictures";
 import { formatField, projectFields } from "./projection";
 import { tagsOf } from "./scope";
 import { cleanTitle } from "./text";
@@ -17,6 +18,7 @@ export interface CardItem extends CardPictureSelection {
   file: TFile;
   title: string;
   isPicture?: boolean;
+  users?: PictureUsers;
   /** The named design and the information it can prioritize independently. */
   design?: SectionCardDesign;
   reason: string;

@@ -10,6 +10,7 @@ import type { CardItem } from "../compose/card";
 import { SMALL_PICTURE_WIDTH, type CardPicture } from "../compose/images";
 import { leavesOutMissingPictures, type HomeCardsSettings, type SectionCardDesign, type SectionKind } from "../settings/schema";
 
+import type { PictureUsers } from "../compose/pictures";
 import type { PictureShapes } from "../compose/picture-shapes";
 import type { PictureLoader } from "./picture-loader";
 
@@ -35,6 +36,7 @@ export interface CardMenuContext {
   sectionKind?: SectionKind;
   /** Other sections on the page that can take the card, with the change each makes. */
   moves?: readonly SectionMove[];
+  pictureUsers?: PictureUsers;
 }
 
 /** A section a card can move to: its heading, the change in words, and the change itself. */
@@ -403,7 +405,7 @@ function renderCard(
   if (menu) {
     el.addEventListener("contextmenu", (evt) => {
       evt.preventDefault();
-      menu(card.file, evt, context);
+      menu(card.file, evt, card.users ? { ...context, pictureUsers: card.users } : context);
     });
   }
   if (dragFrom !== null) {

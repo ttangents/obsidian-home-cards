@@ -8,7 +8,8 @@ import type { App, CachedMetadata, TFile } from "obsidian";
 import { mergeOpened } from "./open-history";
 import type { ValueType } from "../settings/schema";
 import { inferType, propertyValue } from "./conditions";
-import { IMAGE_FILE, imageLinkFor } from "./images";
+import { isVaultNote } from "../vault-note";
+import { IMAGE_FILE, imageLinkFor, propertyPictureFiles } from "./images";
 import type { ActivityFacts } from "./activity";
 import type { ScopeTest } from "./scope";
 import type { RelateView } from "./relate";
@@ -32,6 +33,7 @@ export class VaultSnapshot {
   private inbound: ReadonlyMap<string, number> | null = null;
   private graph: LinkGraph | null = null;
   private stored: readonly TFile[] | null = null;
+  private named: { properties: string; notes: ReadonlyMap<string, readonly TFile[]> } | null = null;
 
   constructor(
     readonly app: App,
@@ -100,6 +102,15 @@ export class VaultSnapshot {
     return (this.stored = vault.getFiles().filter((file) =>
       IMAGE_FILE.test(file.path) && vault.getAbstractFileByPath(file.path) === file && (!this.scope || this.scope(file, null))
     ));
+  }
+
+  get whole(): boolean {
+    return this.scope === null;
+  }
+
+  propertyPictureUsers(properties: string): ReadonlyMap<string, readonly TFile[]> {
+    if (this.named?.properties !== properties) this.named = { properties, notes: propertyPictureUsers(this.app, properties) };
+    return this.named.notes;
   }
 
   cacheOf(file: TFile): CachedMetadata | null {
@@ -207,4 +218,17 @@ export function inboundCounts(app: App): Map<string, number> {
     }
   }
   return totals;
+}
+
+export function propertyPictureUsers(app: App, properties: string): Map<string, TFile[]> {
+  const users = new Map<string, TFile[]>();
+  for (const note of app.vault.getMarkdownFiles()) {
+    if (!isVaultNote(app, note)) continue;
+    for (const image of propertyPictureFiles(app, note, app.metadataCache.getFileCache(note), properties)) {
+      const list = users.get(image.path);
+      if (list) list.push(note);
+      else users.set(image.path, [note]);
+    }
+  }
+  return users;
 }

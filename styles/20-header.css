@@ -174,6 +174,9 @@ body.is-phone .hc-tools .hc-more { display: flex; }
 body.is-phone input.hc-search,
 body.is-phone button.hc-handoff { min-height: 44px; }
 body.is-phone .hc-seg button { min-width: 44px; height: 40px; }
+.hc-seg-label { display: none; }
+body.is-phone .hc-contents .svg-icon { display: none; }
+body.is-phone .hc-contents .hc-seg-label { display: inline; font-size: var(--font-ui-small); }
 body.is-phone .hc-tools .clickable-icon { min-width: 44px; min-height: 44px; justify-content: center; }
 .hc-tools .clickable-icon:hover,
 .hc-tools .clickable-icon:focus-visible,

@@ -172,6 +172,43 @@ test("every surface has a rule, or is the default", () => {
   }
 });
 
+test("on a phone, Notes and Pictures name themselves in words in place of icons, and elsewhere stay icons", () => {
+  const view = read("src/render/home-view.ts").replace(/\s+/g, " ");
+  assert.match(view, /const kinds = controls\.createDiv\(\{ cls: "hc-seg hc-contents" \}\)/);
+  const helper = view.slice(view.indexOf("const button = (parent: HTMLElement"));
+  assert.match(helper.slice(0, helper.indexOf("return btn;")), /setIcon\(btn, icon\)/);
+  const loop = view.slice(view.indexOf('for (const [pictures, label, icon] of [[false, "Notes", "file-text"], [true, "Pictures", "image"]] as const)'));
+  assert.ok(loop.length < view.length, "the Notes and Pictures loop binds pictures, label and icon in that order");
+  const body = loop.slice(0, loop.indexOf("contents.set("));
+  assert.match(body, /const btn = button\(kinds, label, icon\);/);
+  assert.match(body, /btn\.setAttr\("aria-label", label\)/);
+  assert.match(body, /btn\.createSpan\(\{ cls: "hc-seg-label", text: label \}\)/);
+
+  const header = /^\.?(hc-controls|hc-seg|hc-contents)\b/;
+  const shown = new Map<string, string>();
+  for (const { text } of cssPartials()) {
+    const css = text.replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const [, selectors, block] = match;
+      const before = css.slice(0, match.index);
+      const nested = (before.match(/\{/g)?.length ?? 0) > (before.match(/\}/g)?.length ?? 0);
+      const display = [...block.matchAll(/display:\s*([\w-]+)/g)].pop()?.[1];
+      if (!display) continue;
+      for (const selector of selectors.split(",").map((one) => one.trim().replace(/\s+/g, " "))) {
+        const parts = selector.split(/\s*[>+~]\s*|\s+/);
+        const target = parts.pop() ?? "";
+        const inHeader = parts.some((part) => header.test(part));
+        if (target.includes("hc-seg-label") || (/svg/.test(target) && (inHeader || !parts.length))) shown.set(nested ? `nested ${selector}` : selector, display);
+      }
+    }
+  }
+  assert.deepEqual(Object.fromEntries(shown), {
+    ".hc-seg-label": "none",
+    "body.is-phone .hc-contents .svg-icon": "none",
+    "body.is-phone .hc-contents .hc-seg-label": "inline",
+  });
+});
+
 /** The stylesheet budget in STANDARDS.md: Obsidian parses styles.css in every window at load. */
 const STYLESHEET_BUDGET_BYTES = 150 * 1024;
 

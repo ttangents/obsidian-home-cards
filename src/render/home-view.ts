@@ -466,6 +466,7 @@ export class HomeView extends ItemView implements HoverParent {
     for (const [pictures, label, icon] of [[false, "Notes", "file-text"], [true, "Pictures", "image"]] as const) {
       const btn = button(kinds, label, icon);
       btn.setAttr("aria-label", label);
+      btn.createSpan({ cls: "hc-seg-label", text: label });
       btn.addEventListener("click", () => this.showPictures(pictures));
       contents.set(pictures, btn);
     }

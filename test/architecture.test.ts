@@ -209,6 +209,12 @@ test("on a phone, Notes and Pictures name themselves in words in place of icons,
   });
 });
 
+test("no source file reaches the system clipboard, so the directory scan finds no clipboard access", () => {
+  const reaches = /clipboard|execCommand/i;
+  for (const { file, text } of allSources("src")) assert.ok(!reaches.test(text), file);
+  if (existsSync("main.js")) assert.ok(!reaches.test(read("main.js")), "the built main.js");
+});
+
 /** The stylesheet budget in STANDARDS.md: Obsidian parses styles.css in every window at load. */
 const STYLESHEET_BUDGET_BYTES = 150 * 1024;
 

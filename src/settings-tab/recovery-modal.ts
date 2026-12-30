@@ -1,4 +1,4 @@
-import { Modal, Notice, Setting, type App } from "obsidian";
+import { Modal, Setting, type App } from "obsidian";
 import { describeRecovery, recoveryMessage, REVIEW_SETTINGS, type RecoveryReview } from "../settings/recovery";
 import type { SettingsStore } from "../settings/store";
 
@@ -32,7 +32,7 @@ export class RecoveryModal extends Modal {
       return;
     }
     contentEl.createEl("p", { text: review.restoreFirst
-      ? recoveryMessage(review) + " Home Cards is showing this device’s copy. Copy your settings below, then restore the synced file from a backup or sync history."
+      ? recoveryMessage(review) + " Home Cards is showing this device’s copy. Show your settings below and copy them, then restore the synced file from a backup or sync history."
       : recoveryMessage(review) + " Home Cards will keep showing this device’s copy until you choose which to keep."
     });
     if (message) contentEl.createEl("p", { text: message, attr: { role: "status" } });
@@ -47,10 +47,10 @@ export class RecoveryModal extends Modal {
     const controls = contentEl.createDiv();
     new Setting(controls)
       .setName("Export copies")
-      .setDesc("Copy either version as JSON.")
-      .addButton((button) => button.setButtonText("Copy this device’s version").onClick(() => void this.copy(review.settings)))
-      .addButton((button) => button.setButtonText(review.restoreFirst ? "Copy previous version" : "Copy incoming version")
-        .onClick(() => void this.copy(review.incoming)));
+      .setDesc("Show either version as JSON, selected, to copy with your keyboard.")
+      .addButton((button) => button.setButtonText("Show this device’s version").onClick(() => this.show(review.settings)))
+      .addButton((button) => button.setButtonText(review.restoreFirst ? "Show previous version" : "Show incoming version")
+        .onClick(() => this.show(review.incoming)));
     if (review.restoreFirst) return;
     new Setting(controls)
       .setName("Settings to keep")
@@ -67,23 +67,15 @@ export class RecoveryModal extends Modal {
     else this.draw("Review the latest copies before choosing again. Close any other Home Cards settings editor first.");
   }
 
-  private async copy(value: unknown): Promise<void> {
-    const text = JSON.stringify(value ?? null, null, 2);
-    try {
-      const clipboard = this.contentEl.ownerDocument.defaultView?.navigator.clipboard;
-      if (!clipboard) throw new Error("Clipboard unavailable");
-      await clipboard.writeText(text);
-      new Notice("Copied as JSON.");
-    } catch {
-      if (!this.showing) return;
-      this.contentEl.querySelector(".hc-recovery-export")?.remove();
-      const area = this.contentEl.createEl("textarea", {
-        cls: "hc-recovery-export",
-        attr: { readonly: "", rows: "6", "aria-label": "Settings JSON to copy" },
-      });
-      area.value = text;
-      area.focus();
-      area.select();
-    }
+  private show(value: unknown): void {
+    if (!this.showing) return;
+    this.contentEl.querySelector(".hc-recovery-export")?.remove();
+    const area = this.contentEl.createEl("textarea", {
+      cls: "hc-recovery-export",
+      attr: { readonly: "", rows: "6", "aria-label": "Settings JSON to copy" },
+    });
+    area.value = JSON.stringify(value ?? null, null, 2);
+    area.focus();
+    area.select();
   }
 }

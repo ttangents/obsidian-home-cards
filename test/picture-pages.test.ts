@@ -521,3 +521,24 @@ test("a whole-vault Pictures page lists the vault's notes once, and reads a note
   const once = 2 * (count + 1);
   assert.ok(lookups <= once + 2, `${lookups} link lookups for ${once} links`);
 });
+
+test("a picture card's menu offers every note its page found using it, even before Obsidian lists the link", async () => {
+  const vault = fakeVault(
+    [
+      { path: "Trips/Kyoto.md", embeds: ["temple.jpg"], mtime: 200 },
+      { path: "Trips/Nara.md", embeds: ["temple.jpg", "deer.jpg"], mtime: 300 },
+      { path: "Index.md", mtime: 100 },
+    ],
+    { attachments: ["temple.jpg", "deer.jpg"], links: { "Index.md": { "Trips/Nara.md": 1 } } }
+  );
+  const menus = async (options: Parameters<typeof composePage>[2]) => {
+    const page = await composePage(vault.app, defaultSettings(), { pictures: true, ...options });
+    return Object.fromEntries(page.sections.flatMap((section) => section.cards).map((card) =>
+      [card.file.path, pictureUsers(vault.app, card.file, "cover, image", card.users).map((note) => note.path)]));
+  };
+  const all = { "temple.jpg": ["Trips/Nara.md", "Trips/Kyoto.md"], "deer.jpg": ["Trips/Nara.md"] };
+  assert.deepEqual(await menus({}), all);
+  assert.deepEqual(await menus({ scope: scope({ kind: "folder", folder: "Trips" }) }), all);
+  assert.deepEqual(await menus({ note: "Trips/Kyoto.md" }), { "temple.jpg": ["Trips/Kyoto.md"] });
+  assert.deepEqual(await menus({ note: "Index.md" }), { "temple.jpg": ["Trips/Nara.md"], "deer.jpg": ["Trips/Nara.md"] });
+});

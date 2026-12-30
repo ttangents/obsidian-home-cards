@@ -100,7 +100,7 @@ export interface PictureUsers {
 const NO_USERS: PictureUsers = { using: [], linking: [] };
 
 function usersOf(
-  app: App, paths: ReadonlySet<string>, properties: string, named: ReadonlyMap<string, readonly TFile[]>
+  app: App, paths: ReadonlySet<string>, properties: string, named: ReadonlyMap<string, readonly TFile[]>, uses: ReadonlyMap<string, Uses> = new Map()
 ): Map<string, PictureUsers> {
   const found = new Map<string, { using: Set<TFile>; linking: TFile[] }>();
   const entry = (path: string) => {
@@ -125,7 +125,7 @@ function usersOf(
     }
   }
   for (const path of paths) {
-    for (const note of named.get(path) ?? []) entry(path).using.add(note);
+    for (const note of [...(uses.get(path)?.notes ?? []), ...(named.get(path) ?? [])]) entry(path).using.add(note);
   }
   return new Map([...found].map(([path, { using, linking }]) => [path, { using: [...using], linking }]));
 }
@@ -143,13 +143,13 @@ export function rankPictures(vault: VaultSnapshot, cfg: SectionConfig & { kind: 
   const { app } = vault;
   const properties = settings.imageProperties;
   const names = propertyNames(vault, settings);
-  const usersAcrossVault = (paths: ReadonlySet<string>): Map<string, PictureUsers> =>
-    paths.size ? usersOf(app, paths, properties, vault.propertyPictureUsers(properties)) : new Map<string, PictureUsers>();
+  const usersAcrossVault = (paths: ReadonlySet<string>, uses: ReadonlyMap<string, Uses>): Map<string, PictureUsers> =>
+    paths.size ? usersOf(app, paths, properties, vault.propertyPictureUsers(properties), uses) : new Map<string, PictureUsers>();
   if (cfg.kind === "pictures") {
     const uses = usesIn(vault, vault.files, settings, new Set());
     const unused = vault.storedPictures().filter((file) => !uses.has(file.path));
     const paths = new Set([...uses.keys(), ...unused.map((file) => file.path)]);
-    const users = vault.whole ? usersFrom(app, paths, uses) : usersAcrossVault(paths);
+    const users = vault.whole ? usersFrom(app, paths, uses) : usersAcrossVault(paths, uses);
     const ranked: Ranked[] = [...uses.values()].map(({ file, notes }) =>
       ({ ...titled(file, notes, settings, names, ""), users: users.get(file.path) ?? NO_USERS }));
     for (const file of unused) {
@@ -163,7 +163,7 @@ export function rankPictures(vault: VaultSnapshot, cfg: SectionConfig & { kind: 
   if (!isVaultNote(app, note)) return [];
   const own = notePictureFiles(app, note, vault.cacheOf(note), properties);
   if (cfg.kind === "pictures-in-note") {
-    const users = usersAcrossVault(new Set(own.map((file) => file.path)));
+    const users = usersAcrossVault(new Set(own.map((file) => file.path)), new Map(own.map((file) => [file.path, { file, notes: [note] }])));
     return own.map((file) => {
       const all = users.get(file.path) ?? NO_USERS;
       const others = all.using.filter((other) => other.path !== note.path);
@@ -177,7 +177,7 @@ export function rankPictures(vault: VaultSnapshot, cfg: SectionConfig & { kind: 
     .map((path) => vault.fileAt(path))
     .filter((file): file is TFile => isVaultNote(app, file) && file.path !== note.path);
   const uses = usesIn(vault, linked, settings, new Set(own.map((file) => file.path)));
-  const users = usersAcrossVault(new Set(uses.keys()));
+  const users = usersAcrossVault(new Set(uses.keys()), uses);
   return newestFirst([...uses.values()].map(({ file, notes }) =>
     ({ ...titled(file, notes, settings, names, ""), users: users.get(file.path) ?? NO_USERS })));
 }

@@ -68,6 +68,24 @@ export const RECENT_RELEASES = 5;
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: "1.45.0",
+    date: "2026-12-30",
+    headline: "See the pictures behind any page, and search the whole vault from the filter box.",
+    announce: true,
+    new: [
+      "Every Home Cards page has a Notes and Pictures switch. Pictures shows the pictures its notes use, wherever they are stored: every image in the vault on the home page, the pictures of a folder's notes and the images kept in it, or a note's own pictures and then those of the notes it links to. Each card says which note uses the picture; click it to open the picture.",
+      "One look serves every Pictures page. Change it from the page settings button, or in settings under Cards → Pictures look.",
+      "In Staggered columns, Cards without a picture can show no picture, so cards with a picture keep theirs and the rest show text.",
+    ],
+    changed: [
+      "The search box reads Filter this page. Type in it and a line under it offers to search the whole vault in Obsidian's Search; when nothing on the page matches, Enter does the same.",
+      "A settings button sits in the same place in Notes and Pictures. On a phone, Pages, New note, Rediscover, Background and Recompose move under a More button, and the Notes and Pictures switch shows words.",
+    ],
+    fixed: [
+      "A card for an image in a base no longer reads the image as text for its summary, and its menu no longer offers note actions.",
+    ],
+  },
+  {
     version: "1.44.0",
     date: "2026-12-13",
     headline: "Paired backgrounds now switch with the theme in Pagewise too.",

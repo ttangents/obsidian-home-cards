@@ -43,6 +43,10 @@ function named(notes: readonly TFile[], settings: HomeCardsSettings, prefix: str
   return latest.length === 1 ? first : `${first} and ${latest.length - 1} more`;
 }
 
+export function pictureLead(file: TFile, uses = 1): string {
+  return uses > 1 ? `${file.name} · ${uses} notes` : file.name;
+}
+
 type Names = (note: TFile, picture: TFile) => boolean;
 
 function propertyNames(vault: VaultSnapshot, settings: HomeCardsSettings): Names {
@@ -53,11 +57,11 @@ function propertyNames(vault: VaultSnapshot, settings: HomeCardsSettings): Names
 function titled(file: TFile, notes: readonly TFile[], settings: HomeCardsSettings, names: Names, otherwise: string, alsoNamed: readonly TFile[] = []): Ranked {
   const words = [file.name, ...[...notes, ...alsoNamed].map((note) => cleanTitle(note.basename, settings))].join(" ");
   if (!notes.length) return { file, lead: otherwise, words };
-  if (notes.length === 1) return { file, title: cleanTitle(notes[0].basename, settings), lead: file.name, words };
+  if (notes.length === 1) return { file, title: cleanTitle(notes[0].basename, settings), lead: pictureLead(file), words };
   const first = [...notes]
     .map((note) => ({ note, named: names(note, file) }))
     .sort((a, b) => Number(b.named) - Number(a.named) || b.note.stat.mtime - a.note.stat.mtime || collator.compare(a.note.path, b.note.path))[0].note;
-  return { file, title: cleanTitle(first.basename, settings), lead: `${file.name} · ${notes.length} notes`, words };
+  return { file, title: cleanTitle(first.basename, settings), lead: pictureLead(file, notes.length), words };
 }
 
 function newestFirst(entries: Iterable<Ranked>): Ranked[] {

@@ -36,3 +36,17 @@ export function pruneFolds(keys: readonly string[], pageExists: (pageKey: string
   });
   return live.slice(Math.max(0, live.length - max));
 }
+
+export interface PageLookups {
+  page: (id: string) => boolean;
+  folder: (path: string) => boolean;
+  note: (path: string) => boolean;
+}
+
+export function pageKeyExists(pageKey: string, lookups: PageLookups): boolean {
+  const at = pageKey.indexOf(":");
+  const kind = pageKey.slice(0, Math.max(0, at));
+  const ref = pageKey.slice(at + 1);
+  if (kind === "page" || kind === "folder" || kind === "note") return lookups[kind](ref);
+  return true;
+}

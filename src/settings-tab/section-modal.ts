@@ -12,12 +12,13 @@
 
 import { Modal, Setting, type App, type DropdownComponent, type TFile } from "obsidian";
 import type { PictureShapes } from "../compose/picture-shapes";
-import { buildCard, type DekSource } from "../compose/card";
+import type { DekSource } from "../compose/card";
+import { previewCard } from "../compose/preview";
 import { RELATE_INCOMPATIBLE, type RelateStatus } from "../compose/relate";
-import { cardPictureSelection, IMAGE_FILE, standInPictures } from "../compose/images";
+import { IMAGE_FILE } from "../compose/images";
 import { discoverPropertyTypes } from "../compose/vault";
 import { renderCardPreview } from "../render/card";
-import { cardDefaultsOf, cardImageOf, sectionCardDesign, selectSectionSource } from "../settings/normalize";
+import { cardDefaultsOf, sectionCardDesign, selectSectionSource } from "../settings/normalize";
 import { isVaultNote } from "../vault-note";
 import {
   autoTitle,
@@ -481,22 +482,9 @@ export class SectionModal extends Modal {
     }
     const settings = this.context.store.settings;
     try {
-      const card = await buildCard({
-        settings,
-        cacheOf: (note) => this.app.metadataCache.getFileCache(note),
-        now: new Date(),
-        metaKey: this.cfg.sortKey || this.cfg.propertyKey || "date",
-        fields: design.propertiesShown,
-        design: { ...design, propertiesShown: [...design.propertiesShown] },
-        image: cardImageOf(design),
-        pictures: (note, cache) => cardPictureSelection(this.app, note, cache, settings.imageProperties, {
-          includeEmbeds: design.picture === "automatic", webImages: settings.webImages === true,
-        }),
-        // The preview shows the same stand-in the section would.
-        fallbackPicture: settings.standInFromFolder ? standInPictures(this.app, settings.standInFolder) : undefined,
-        icons: new Map(),
-        deks: this.context.getDek,
-      }, file);
+      const card = await previewCard(this.app, file, {
+        settings, design, metaKey: this.cfg.sortKey || this.cfg.propertyKey || "date", deks: this.context.getDek,
+      });
       if (epoch !== this.previewEpoch || !parent.isConnected) return;
       parent.empty();
       renderCardPreview(parent, card, {

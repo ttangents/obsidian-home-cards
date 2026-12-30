@@ -38,7 +38,7 @@ import { startOfDay } from "../compose/conditions";
 import { isVaultNote } from "../vault-note";
 import type { PictureShapes } from "../compose/picture-shapes";
 import type { DekCache } from "../compose/dek-cache";
-import { foldKey, pruneFolds } from "../compose/folds";
+import { foldKey, pageKeyExists, pruneFolds } from "../compose/folds";
 import { greetingFor, withName } from "../compose/greeting";
 import { compilePageScope, type ScopeTest } from "../compose/scope";
 import { pageGone, planPage, type PagePlan } from "../compose/plan";
@@ -998,14 +998,11 @@ export class HomeView extends ItemView implements HoverParent {
     if (collapsed) ids.add(id);
     const { vault } = this.app;
     const pages = this.services.store.settings.pages;
-    const exists = (pageKey: string) => {
-      const [kind, ...rest] = pageKey.split(":");
-      const ref = rest.join(":");
-      if (kind === "page") return pages.some((p) => p.id === ref);
-      if (kind === "note") return !!vault.getFileByPath(ref);
-      if (kind === "folder") return !!vault.getFolderByPath(ref);
-      return true;
-    };
+    const exists = (pageKey: string) => pageKeyExists(pageKey, {
+      page: (id) => pages.some((p) => p.id === id),
+      folder: (path) => !!vault.getFolderByPath(path),
+      note: (path) => !!vault.getFileByPath(path),
+    });
     this.app.saveLocalStorage(COLLAPSED_KEY, pruneFolds([...ids], exists));
   }
 

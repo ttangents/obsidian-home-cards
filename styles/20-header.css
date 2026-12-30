@@ -240,3 +240,8 @@ body.is-phone .hc-tools .clickable-icon { min-width: 44px; min-height: 44px; jus
 .hc-greeting.is-note-link:hover {
   color: var(--link-color-hover);
 }
+
+.hc-page-choice-note {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}

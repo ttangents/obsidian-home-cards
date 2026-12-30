@@ -99,6 +99,13 @@ test("the plugin looks up only its own classes in the page, never Obsidian's", (
   }
 });
 
+test("the plugin builds its suggestion rows from its own classes", () => {
+  for (const { file, text } of allSources()) {
+    assert.doesNotMatch(code(text), /\bsuggestion-(?:content|title|note|item|aux|flair|highlight)\b/, `${file} uses a class of Obsidian's suggestion list`);
+  }
+  assert.match(read("styles.css"), /\.hc-page-choice-note \{/);
+});
+
 test("only the marked legacy module reads another plugin's files", () => {
   for (const { file, text } of allSources()) {
     if (!/\bconfigDir\b/.test(code(text))) continue;
@@ -255,6 +262,54 @@ test("the built stylesheet is current, within budget, balanced and carries its l
     "picture rows in Row design and in List view each set their own display"
   );
   for (const { selector } of pictureCards) assert.ok(subject(selector).includes(":not(.is-hidden)"), `${selector} would show a card the filter hides`);
+});
+
+type Specificity = [number, number, number];
+
+function specificity(selector: string): Specificity {
+  const total: Specificity = [0, 0, 0];
+  const add = (more: Specificity) => more.forEach((n, i) => { total[i] += n; });
+  let rest = selector;
+  const nested = /:(is|not|has|where)\(((?:[^()]|\([^()]*\))*)\)/;
+  for (let match = nested.exec(rest); match; match = nested.exec(rest)) {
+    if (match[1] !== "where") {
+      add(match[2].split(/,(?![^(]*\))/).map((part) => specificity(part.trim())).sort(compareSpecificity).pop() ?? [0, 0, 0]);
+    }
+    rest = rest.replace(match[0], "");
+  }
+  rest = rest.replace(/\[[^\]]*\]/g, () => { total[1]++; return ""; });
+  rest = rest.replace(/::[\w-]+/g, () => { total[2]++; return ""; });
+  total[0] += (rest.match(/#[\w-]+/g) ?? []).length;
+  total[1] += (rest.match(/\.[\w-]+|:[\w-]+/g) ?? []).length;
+  total[2] += (rest.replace(/[.#:][\w-]+/g, "").match(/[a-z][\w-]*/gi) ?? []).length;
+  return total;
+}
+
+function compareSpecificity(a: Specificity, b: Specificity): number {
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+}
+
+test("no rule that sets a card's display outranks the one that hides a filtered card", () => {
+  assert.deepEqual(specificity('.home-cards .hc-card.is-hidden'), [0, 3, 0]);
+  assert.deepEqual(specificity(':is(.a .b[data-x="1"], .c).d:not(.e) > li::before'), [0, 5, 2]);
+  assert.deepEqual(specificity(":where(.a .b) .c:hover"), [0, 2, 0]);
+
+  const bare = read("styles.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = [...bare.matchAll(/([^{};]+)\{([^{}]*)\}/g)].flatMap(([, selectors, body], order) =>
+    selectors.split(/,(?![^(]*\))/).map((selector) => ({ selector: selector.trim(), body, order })));
+  const hidden = rules.find(({ selector, body }) => selector === ".home-cards .hc-card.is-hidden" && /display:\s*none/.test(body));
+  assert.ok(hidden);
+  const subject = (selector: string) => selector.split(/[\s>+~]+(?![^(]*\))/).pop() ?? "";
+  const cards = rules.filter(({ selector, body }) => {
+    const last = subject(selector);
+    return /(?:^|[;\s])display\s*:(?!\s*none)/.test(body) && /\.(?:hc-card|hc-designed|is-picture|has-thumb|has-glyph)(?![\w-])/.test(last) && !/::/.test(last);
+  });
+  assert.ok(cards.some(({ selector }) => selector.includes(".is-picture")) && cards.some(({ selector }) => selector.endsWith(".hc-card")));
+  for (const { selector, order } of cards) {
+    if (subject(selector).includes(":not(.is-hidden)")) continue;
+    const rank = compareSpecificity(specificity(selector), specificity(hidden.selector));
+    assert.ok(rank < 0 || (rank === 0 && order < hidden.order), `${selector} would show a card the filter hides`);
+  }
 });
 
 test("the manifest passes the directory's format checks", () => {

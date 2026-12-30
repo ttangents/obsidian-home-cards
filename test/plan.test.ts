@@ -9,7 +9,7 @@ import type { CardItem } from "../src/compose/card";
 import type { ComposedPage } from "../src/compose/compose";
 import { pageGone, planPage, type PlanFacts } from "../src/compose/plan";
 import { RELATE_INCOMPATIBLE, type RelateView } from "../src/compose/relate";
-import { resolvePage } from "../src/settings/pages";
+import { resolvePage, withPictures, type PageRef } from "../src/settings/pages";
 import { blankScope, blankSection, defaultSettings, type NamedPage, type SectionConfig } from "../src/settings/schema";
 
 const NOW = new Date(2026, 9, 26, 10);
@@ -73,6 +73,37 @@ test("empty pages say what would fill them", () => {
   assert.deepEqual(planPage(home, composed([[blankSection({ id: "r" }), []]], 0), facts()), { kind: "empty", text: "Cards appear here as you write notes." });
   const note = resolvePage(settings, { note: "A.md" })!;
   assert.deepEqual(planPage(note, composed([], 0), facts()), { kind: "empty", text: "This note has no links or backlinks yet." });
+});
+
+const picturesOf = (ref: PageRef) => resolvePage({ ...settings, pages: [folderPage] }, withPictures(ref, true))!;
+const pictureSection = (id: string, kind: SectionConfig["kind"]) => blankSection({ id, kind });
+
+test("a Pictures page with none says so in one line, whichever page it is", () => {
+  const none = { kind: "empty", text: "No pictures on this page yet." };
+  for (const ref of [{}, { folder: "Trips" }, { page: "page-w" }]) {
+    assert.deepEqual(planPage(picturesOf(ref), composed([[pictureSection("pictures", "pictures"), []]], 0), facts()), none);
+  }
+  const own = pictureSection("pictures-note", "pictures-in-note");
+  const linked = pictureSection("pictures-linked", "pictures-linked");
+  assert.deepEqual(planPage(picturesOf({ note: "A.md" }), composed([[own, []], [linked, []]], 0), facts()), {
+    kind: "empty",
+    text: "This note and the notes it links to have no pictures yet.",
+  });
+});
+
+test("a note's Pictures page shows only the half that has pictures, and offers no note actions on it", () => {
+  const own = pictureSection("pictures-note", "pictures-in-note");
+  const linked = pictureSection("pictures-linked", "pictures-linked");
+  const shown = (ownPaths: string[], linkedPaths: string[]) => {
+    const plan = planPage(picturesOf({ note: "A.md" }), composed([[own, ownPaths], [linked, linkedPaths]], ownPaths.length + linkedPaths.length), facts());
+    assert.equal(plan.kind, "sections");
+    return plan.kind === "sections" ? plan.sections : [];
+  };
+  assert.deepEqual(shown([], ["b.jpg"]).map((s) => s.section.config.id), ["pictures-linked"]);
+  assert.deepEqual(shown(["a.jpg"], []).map((s) => s.section.config.id), ["pictures-note"]);
+  const both = shown(["a.jpg"], ["b.jpg"]);
+  assert.deepEqual(both.map((s) => s.section.config.id), ["pictures-note", "pictures-linked"]);
+  for (const { create, drop, moves, draggable } of both) assert.deepEqual({ create, drop, moves, draggable }, { create: null, drop: null, moves: [], draggable: false });
 });
 
 test("sections that need Relate say what is missing", () => {

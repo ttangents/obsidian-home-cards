@@ -28,9 +28,9 @@ class PagePicker extends FuzzySuggestModal<PageChoice> {
   }
 
   renderSuggestion(match: FuzzyMatch<PageChoice>, el: HTMLElement): void {
-    const content = el.createDiv({ cls: "suggestion-content" });
-    renderResults(content.createDiv({ cls: "suggestion-title" }), match.item.title, match.match);
-    content.createDiv({ cls: "suggestion-note", text: match.item.note });
+    const choice = el.createDiv({ cls: "hc-page-choice" });
+    renderResults(choice.createDiv(), match.item.title, match.match);
+    choice.createDiv({ cls: "hc-page-choice-note", text: match.item.note });
   }
 
   onChooseItem(choice: PageChoice): void {

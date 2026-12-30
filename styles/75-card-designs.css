@@ -2,7 +2,7 @@
 .home-cards {
   --_hc-reason-color: var(--text-normal);
   --_hc-poster-text: white;
-  --_hc-poster-scrim: rgb(0 0 0 / 86%);
+  --_hc-poster-scrim: rgb(0 0 0 / 72%);
 }
 .hc-designed .hc-design-copy {
   display: grid;
@@ -76,20 +76,55 @@
   margin: 0;
   z-index: -1;
 }
-.hc-designed[data-design="poster"].has-cover .hc-design-copy {
-  background: linear-gradient(transparent, var(--hc-poster-scrim, var(--_hc-poster-scrim)) var(--size-4-4));
+.home-cards[data-view="grid"] .hc-designed[data-design="poster"].has-cover .hc-design-copy {
+  gap: var(--size-2-1);
   margin: 0 calc(-1 * var(--hc-card-padding, var(--_hc-card-padding))) calc(-1 * var(--hc-card-padding, var(--_hc-card-padding)));
-  padding: calc(var(--hc-card-padding, var(--_hc-card-padding)) + var(--size-4-4)) var(--hc-card-padding, var(--_hc-card-padding)) var(--hc-card-padding, var(--_hc-card-padding));
+  padding: calc(var(--hc-card-padding, var(--_hc-card-padding)) / 2) var(--hc-card-padding, var(--_hc-card-padding));
 }
-.hc-designed[data-design="poster"].has-cover :is(.hc-title, .hc-design-reason, .hc-dek) {
-  color: var(--hc-poster-text, var(--_hc-poster-text));
+.home-cards[data-view="grid"] .hc-designed[data-design="poster"].has-cover .hc-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
-.hc-designed[data-design="poster"] :is(.hc-poster-detail, .hc-dek) {
-  /* One line ending in an ellipsis: a clamped box would cut the line mid-word. */
+.home-cards[data-view="grid"] .hc-designed[data-design="poster"] :is(.hc-design-reason:not(.hc-row-caption), .hc-dek:not(.is-empty)) {
   display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-weight: var(--font-normal);
+}
+.home-cards[data-view="grid"] .hc-designed[data-poster-caption="frosted"].has-cover .hc-design-copy {
+  background: color-mix(in srgb, var(--background-primary) 80%, transparent);
+  border-top: var(--border-width) solid color-mix(in srgb, var(--background-modifier-border) 70%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(1.15);
+  backdrop-filter: blur(12px) saturate(1.15);
+}
+.theme-dark .home-cards[data-view="grid"] .hc-designed[data-poster-caption="frosted"].has-cover .hc-design-copy {
+  background: color-mix(in srgb, var(--background-primary) 84%, transparent);
+}
+.home-cards[data-view="grid"] .hc-designed[data-poster-caption="frosted"].has-cover :is(.hc-design-reason, .hc-dek) {
+  color: var(--text-muted);
+}
+.home-cards[data-view="grid"] .hc-designed[data-poster-caption="fade"].has-cover .hc-design-copy {
+  --_hc-poster-lead: calc(var(--hc-card-padding, var(--_hc-card-padding)) / 2 + var(--size-4-6));
+  --_hc-poster-shade: var(--hc-poster-scrim, var(--_hc-poster-scrim));
+  padding-top: var(--_hc-poster-lead);
+  background: linear-gradient(
+    transparent,
+    color-mix(in srgb, var(--_hc-poster-shade) 10%, transparent) calc(0.2 * var(--_hc-poster-lead)),
+    color-mix(in srgb, var(--_hc-poster-shade) 32%, transparent) calc(0.45 * var(--_hc-poster-lead)),
+    color-mix(in srgb, var(--_hc-poster-shade) 60%, transparent) calc(0.7 * var(--_hc-poster-lead)),
+    color-mix(in srgb, var(--_hc-poster-shade) 82%, transparent) var(--_hc-poster-lead),
+    var(--_hc-poster-shade)
+  );
+  text-shadow: 0 1px 2px rgb(0 0 0 / 45%);
+}
+.home-cards[data-view="grid"] .hc-designed[data-poster-caption="fade"].has-cover .hc-title {
+  color: var(--hc-poster-text, var(--_hc-poster-text));
+}
+.home-cards[data-view="grid"] .hc-designed[data-poster-caption="fade"].has-cover :is(.hc-design-reason, .hc-dek) {
+  color: color-mix(in srgb, var(--hc-poster-text, var(--_hc-poster-text)) 76%, transparent);
 }
 
 .home-cards .hc-grid.hc-row-grid {
@@ -153,9 +188,6 @@
 :is(.home-cards .hc-designed[data-design="row"], .home-cards[data-view="rows"] .hc-designed).is-picture .hc-design-copy {
   flex: 1;
   min-width: 0;
-}
-.home-cards[data-view="rows"] .hc-designed[data-design="poster"].has-cover .hc-design-reason {
-  color: var(--hc-reason-color, var(--_hc-reason-color));
 }
 .hc-designed[data-design="poster"] .hc-dek.is-empty { display: none; }
 

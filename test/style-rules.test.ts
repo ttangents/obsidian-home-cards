@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "vitest";
+import { POSTER_CAPTIONS } from "../src/settings/schema";
 
 interface Rule {
   selector: string;
@@ -35,6 +36,12 @@ function style(selector: string): Map<string, string> {
   assert.ok(found.length > 0, `no rule for ${selector}`);
   return new Map(found.flatMap(({ body }) => [...body]));
 }
+
+const GRID = '.home-cards[data-view="grid"] ';
+const POSTER = `${GRID}.hc-designed[data-design="poster"]`;
+const caption = (id: string, part: string) => style(`${GRID}.hc-designed[data-poster-caption="${id}"].has-cover ${part}`);
+const SECONDARY = ":is(.hc-design-reason, .hc-dek)";
+const LIST = ':is(.home-cards .hc-designed[data-design="row"], .home-cards[data-view="rows"] .hc-designed)';
 
 function assertTwoLines(body: Map<string, string>): void {
   assert.equal(body.get("display"), "-webkit-box");
@@ -78,4 +85,51 @@ test("a background's name wraps inside its swatch's column and stops at two line
     assert.ok([undefined, "-webkit-box"].includes(body.get("display")), selector);
   }
   assert.equal(style("button.hc-swatch-item").get("justify-content"), "flex-start");
+});
+
+test("a Poster's title stops at two lines and its other lines at one, lighter than the title", () => {
+  assertTwoLines(style(`${POSTER}.has-cover .hc-title`));
+  const line = style(`${POSTER} :is(.hc-design-reason:not(.hc-row-caption), .hc-dek:not(.is-empty))`);
+  assert.equal(line.get("display"), "block");
+  assert.equal(line.get("white-space"), "nowrap");
+  assert.equal(line.get("overflow"), "hidden");
+  assert.equal(line.get("text-overflow"), "ellipsis");
+  assert.equal(line.get("font-weight"), "var(--font-normal)");
+});
+
+test("each Poster caption style has its own treatment", () => {
+  for (const { id } of POSTER_CAPTIONS) caption(id, ".hc-design-copy");
+  const frosted = caption("frosted", ".hc-design-copy");
+  assert.match(frosted.get("background") ?? "", /var\(--background-primary\) 80%, transparent/);
+  assert.match(frosted.get("backdrop-filter") ?? "", /^blur\(12px\)/);
+  assert.equal(frosted.get("-webkit-backdrop-filter"), frosted.get("backdrop-filter"));
+  assert.match(frosted.get("border-top") ?? "", /var\(--background-modifier-border\)/);
+  assert.equal(caption("frosted", SECONDARY).get("color"), "var(--text-muted)");
+
+  const fade = caption("fade", ".hc-design-copy");
+  assert.equal(fade.get("--_hc-poster-shade"), "var(--hc-poster-scrim, var(--_hc-poster-scrim))");
+  const shares = [...(fade.get("background") ?? "").matchAll(/var\(--_hc-poster-shade\) (\d+)%/g)].map((m) => Number(m[1]));
+  assert.ok(shares.length >= 3 && shares.every((share, i) => i === 0 || share > shares[i - 1]), "the fade darkens in steps");
+  assert.match(fade.get("background") ?? "", /^linear-gradient\( transparent,.*var\(--_hc-poster-shade\) \)$/);
+  assert.ok(fade.has("text-shadow"));
+  assert.equal(caption("fade", ".hc-title").get("color"), "var(--hc-poster-text, var(--_hc-poster-text))");
+  assert.match(caption("fade", SECONDARY).get("color") ?? "", /var\(--hc-poster-text, var\(--_hc-poster-text\)\) 76%, transparent/);
+  assert.equal(style(".home-cards").get("--_hc-poster-scrim"), "rgb(0 0 0 / 72%)");
+});
+
+test("no Poster caption reaches a card in List view", () => {
+  const captions = rules.filter(({ selector }) =>
+    selector.includes("data-poster-caption") || (selector.includes('[data-design="poster"]') && /\.hc-(?:design-copy|title|design-reason)/.test(selector)));
+  assert.ok(captions.length >= 8);
+  for (const { selector } of captions) assert.ok(selector.includes('.home-cards[data-view="grid"] '), `${selector} would reach List view`);
+  for (const { selector, body } of rules.filter((rule) => /\.hc-design-copy$/.test(rule.selector) && !rule.selector.includes('[data-view="grid"]'))) {
+    for (const property of ["backdrop-filter", "-webkit-backdrop-filter", "border-top", "text-shadow"]) assert.equal(body.has(property), false, selector);
+  }
+  const copy = style(`${LIST} .hc-design-copy`);
+  assert.equal(copy.get("background"), "none");
+  assert.equal(copy.get("margin"), "0");
+  assert.equal(copy.get("padding"), "0");
+  const title = style(`${LIST} .hc-title`);
+  assert.equal(title.get("color"), "var(--text-normal)");
+  assert.equal(title.get("white-space"), "nowrap");
 });

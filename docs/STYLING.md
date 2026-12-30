@@ -53,17 +53,19 @@ To add a snippet, save a `.css` file in your vault's `.obsidian/snippets` folder
 | `--hc-meta-size` | Size of tags and footers | the theme's `--font-ui-smaller` |
 | `--hc-meta-color` | Color of tags and footers | between the theme's muted and faint text |
 | `--hc-reason-color` | Color of the line that explains why a card appears | the theme's normal text color |
-| `--hc-poster-text` | Text color on a Poster with a picture | white |
+| `--hc-poster-text` | Text color on a Poster with a picture, in the Dark fade caption style | white |
 | **Images** | | |
 | `--hc-thumb-size` | Thumbnail width and height in the grid | two title lines |
 | `--hc-cover-ratio` | Cover and Poster shape, as an `aspect-ratio` value | the card's Frame shape setting |
-| `--hc-poster-scrim` | Darkening color behind text on a Poster picture | black at 86% opacity |
+| `--hc-poster-scrim` | Darkening color behind text on a Poster picture, in the Dark fade caption style | black at 72% opacity |
 | **Focus** | | |
 | `--hc-focus-ring` | The ring around a card with keyboard focus | the theme's `--interactive-accent` |
 
 The two shadow tokens take one or more shadows. To turn a shadow off, use `0 0 transparent`: Home Cards draws the hover tint and the focus ring in the same `box-shadow`, so the value `none` would cancel them too.
 
 List mode and Row cards keep their own fixed proportions. In these layouts, `--hc-thumb-size` and `--hc-cover-ratio` have no effect.
+
+A Poster's Frosted caption, the default, takes its colors from your theme. `--hc-poster-text` and `--hc-poster-scrim` work together on the Dark fade caption and have no effect on Frosted.
 
 ## Stable selectors
 
@@ -94,6 +96,7 @@ List mode and Row cards keep their own fixed proportions. In these layouts, `--h
 | --- | --- | --- |
 | `data-view` | `.home-cards` | `grid` for Overview, `rows` for List |
 | `data-design` | `.hc-card` | `summary`, `cover`, `poster`, `row` |
+| `data-poster-caption` | `.hc-card` with the Poster design | `frosted`, `fade` |
 | `data-surface` | `.home-cards` | `flat`, `elevated`, `frosted` |
 | `data-pattern` | `.home-cards` | a pattern's id, or `custom` for your own image; absent on a plain background |
 | `data-page` | `.home-cards` | `home`, `page` for a page you made, `note` for a note's page |

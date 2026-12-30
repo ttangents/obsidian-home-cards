@@ -54,7 +54,7 @@ Choose a **Card design** in the section editor. The preview uses a note from you
 
 - **Summary** puts the title and text first, with an optional small picture.
 - **Cover** puts the picture above the title and details.
-- **Poster** puts the title and one detail over the picture. The reason a card appears takes priority when the section supplies one.
+- **Poster** puts the title and one detail over the picture. The reason a card appears takes priority when the section supplies one. **Caption style** sets how the words sit on the picture: **Frosted**, a bar in your theme's colors, or **Dark fade**, light text over a gradual darkening. Bases offer the same choice.
 - **Row** shows the title and a reason or date in a compact line.
 
 Open **Details** to choose a picture source and fit, a property to show under the title, the properties to show on the card, and the number of summary lines. The options depend on the design. The summary comes from your summary property or the note's opening sentence.

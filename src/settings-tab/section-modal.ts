@@ -27,7 +27,6 @@ import {
   WITHOUT_PICTURE_CHOICES,
   effectiveSectionLayout,
   sectionLayouts,
-  offersWithoutPicture,
   usesStaggeredColumns,
   PICTURE_SOURCES,
   FILE_FIELDS,
@@ -48,6 +47,7 @@ import {
 import type { SettingsAccess } from "../settings/store";
 import { renderConditionList } from "./condition-list";
 import { addChoices, cssClassSetting, editorDisclosure, labelSettingControl } from "./widgets";
+import { lookControls, lookPropertyChoices, missingLabel } from "../settings/look";
 
 /** What a source draws on, where that is not obvious from its name. */
 const SOURCE_NOTES: Partial<Record<SectionKind, string>> = {
@@ -358,11 +358,11 @@ export class SectionModal extends Modal {
     let previousDesign: SectionCardDesign["design"] | undefined;
     const update = () => {
       const row = design.design === "row";
-      const detailed = design.design === "summary" || design.design === "cover";
       disclosure.hidden = row;
       const choices = sectionLayouts(design.design);
       const selected = effectiveSectionLayout(design);
-      show(layout, choices.length > 0);
+      const shown = lookControls(design, pictures);
+      show(layout, shown.layout);
       if (previousDesign !== design.design) {
         layoutControl.selectEl.empty();
         addChoices(layoutControl, choices);
@@ -373,12 +373,13 @@ export class SectionModal extends Modal {
       layoutPreview.dataset.layout = selected;
       const staggered = selected === "staggered-columns";
       preview.toggleClass("hc-staggered-preview", staggered);
-      show(fit, design.picture !== "none");
-      show(shape, !staggered && design.picture !== "none" && design.pictureFit === "crop" && design.design !== "summary");
-      show(picture, !pictures);
-      show(without, !pictures && offersWithoutPicture({ design: design.design, layout: selected }) && design.picture !== "none");
-      show(fields, detailed || design.design === "poster");
-      show(lines, detailed || design.design === "poster");
+      show(fit, shown.fit);
+      show(shape, shown.shape);
+      show(picture, shown.picture);
+      show(without, shown.without);
+      show(byline, shown.underTitle);
+      show(fields, shown.fields);
+      show(lines, shown.lines);
       fields.setDesc(design.design === "poster" ? "A Poster shows the first property only if no reason or subtitle appears." : "In the order shown on the card.");
       lines.setDesc(design.design === "poster" ? "A Poster can show one summary line when no other detail appears." : "");
       void this.drawCardPreview(preview, design);
@@ -391,9 +392,7 @@ export class SectionModal extends Modal {
     };
     const selectProperty = (key: string, write: (value: string) => void) =>
       (dropdown: DropdownComponent) => {
-        dropdown.addOption("", "None");
-        for (const field of FILE_FIELDS) dropdown.addOption(field.id, field.label);
-        this.propertyOptions(dropdown, key);
+        for (const choice of lookPropertyChoices(pictures, this.properties, key)) dropdown.addOption(choice.value, choice.label);
         dropdown.setValue(key).onChange(write);
       };
     choice.addDropdown((d) => {
@@ -450,7 +449,7 @@ export class SectionModal extends Modal {
           fieldControls.forEach((control, index) => {
             const key = design.propertiesShown[index] ?? "";
             if (key && !Array.from(control.selectEl.options).some((option) => option.value === key)) {
-              control.addOption(key, `${key} (not in vault)`);
+              control.addOption(key, missingLabel(key, pictures));
             }
             control.setValue(key);
           });

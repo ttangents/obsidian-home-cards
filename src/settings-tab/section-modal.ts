@@ -26,6 +26,7 @@ import {
   CARD_PICTURE_FITS,
   CARD_PICTURE_SHAPES,
   WITHOUT_PICTURE_CHOICES,
+  POSTER_CAPTIONS,
   effectiveSectionLayout,
   sectionLayouts,
   usesStaggeredColumns,
@@ -336,6 +337,7 @@ export class SectionModal extends Modal {
     const layout = new Setting(parent).setName("Layout");
     const layoutPreview = layout.controlEl.createSpan({ cls: "hc-layout-preview", attr: { "aria-hidden": "true" } });
     for (let i = 0; i < 4; i++) layoutPreview.createSpan();
+    const caption = new Setting(parent).setName("Caption style");
     const previewGroup = parent.createDiv({ cls: "hc-editor-preview" });
     previewGroup.createEl("h3", { cls: "hc-editor-heading", text: "Card preview" });
     const preview = previewGroup.createDiv({ cls: "home-cards hc-card-preview", attr: {
@@ -354,7 +356,7 @@ export class SectionModal extends Modal {
 
     const pictures = isPictureKind(this.cfg.kind);
     const show = (setting: Setting, visible: boolean) => { setting.settingEl.hidden = !visible; };
-    for (const item of [layout, picture, fit, shape, without, byline, fields, lines]) item.settingEl.addClass("hc-card-editor-detail");
+    for (const item of [layout, caption, picture, fit, shape, without, byline, fields, lines]) item.settingEl.addClass("hc-card-editor-detail");
     let layoutControl: DropdownComponent;
     let previousDesign: SectionCardDesign["design"] | undefined;
     const update = () => {
@@ -374,6 +376,7 @@ export class SectionModal extends Modal {
       layoutPreview.dataset.layout = selected;
       const staggered = selected === "staggered-columns";
       preview.toggleClass("hc-staggered-preview", staggered);
+      show(caption, shown.posterCaption);
       show(fit, shown.fit);
       show(shape, shown.shape);
       show(picture, shown.picture);
@@ -411,6 +414,14 @@ export class SectionModal extends Modal {
         if (!isChoice(sectionLayouts(design.design), value)) return;
         this.useSourceDefault = false;
         design.layout = value;
+        change();
+      });
+    });
+    caption.addDropdown((d) => {
+      labelSettingControl(caption, d.selectEl);
+      addChoices(d, POSTER_CAPTIONS).setValue(design.posterCaption).onChange((value) => {
+        if (!isChoice(POSTER_CAPTIONS, value)) return;
+        design.posterCaption = value;
         change();
       });
     });

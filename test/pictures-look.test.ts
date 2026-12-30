@@ -35,10 +35,11 @@ function before(look: SectionCardDesign, pictures: boolean): LookControls {
     underTitle: true,
     fields: detailed || look.design === "poster",
     lines: detailed || look.design === "poster",
+    posterCaption: look.design === "poster" && look.picture !== "none",
   };
 }
 
-test("a note section's look offers exactly the controls it offered before, for every design, layout, picture and fit", () => {
+test("a note section's look offers its controls, with a caption style only on a Poster that shows pictures, for every design, layout, picture and fit", () => {
   for (const look of looks) assert.deepEqual(lookControls(look, false), before(look, false), named(look));
 });
 
@@ -53,7 +54,9 @@ test("the Pictures look drops summary lines everywhere, and under-the-title and 
   }
   const poster = lookControls(defaultPicturesCard(), true);
   assert.deepEqual([poster.lines, poster.underTitle, poster.fields], [false, false, false]);
+  assert.equal(poster.posterCaption, true);
   const cover = lookControls({ ...defaultPicturesCard(), design: "cover" }, true);
+  assert.equal(cover.posterCaption, false);
   assert.deepEqual([cover.lines, cover.underTitle, cover.fields], [false, true, true]);
 });
 

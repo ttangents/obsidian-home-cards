@@ -9,6 +9,7 @@ export interface LookControls {
   underTitle: boolean;
   fields: boolean;
   lines: boolean;
+  posterCaption: boolean;
 }
 
 export function lookControls(design: SectionCardDesign, pictures: boolean): LookControls {
@@ -25,6 +26,7 @@ export function lookControls(design: SectionCardDesign, pictures: boolean): Look
     underTitle: !pictures || !poster,
     fields: pictures ? detailed : detailed || poster,
     lines: !pictures && (detailed || poster),
+    posterCaption: poster && hasPicture,
   };
 }
 

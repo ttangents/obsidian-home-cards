@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "vitest";
-import { BASES_FOLDS_MAX, basesFoldKey, basesOptionsMenu, readBasesOptions, toggleFold, viewOptions } from "../src/compose/bases-options";
+import { BASES_FOLDS_MAX, basesCardDesign, basesDesignMenu, basesFoldKey, basesOptionsMenu, readBasesOptions, toggleFold, viewOptions } from "../src/compose/bases-options";
+import { defaultSettings } from "../src/settings/schema";
 
 const reader = (stored: Record<string, unknown>) => (key: string) => stored[key];
 
@@ -141,4 +142,24 @@ test("the view reads its options through the base's config, by the keys the menu
 
 test("layout and picture are always shown", () => {
   for (const key of ["layout", "image"]) assert.equal(option({ image: "none" }, key)?.shouldHide, undefined);
+});
+
+test("a base offers a caption style for a Poster that shows pictures, and reads it", () => {
+  const captionOption = (stored: Record<string, unknown>) => basesDesignMenu(config(stored)).find((o) => "key" in o && o.key === "posterCaption");
+  const item = captionOption({ design: "poster" });
+  assert.ok(item?.type === "dropdown");
+  assert.equal(item.displayName, "Caption style");
+  assert.equal(item.default, "frosted");
+  assert.deepEqual(item.options, { frosted: "Frosted", fade: "Dark fade" });
+  const hidden = (stored: Record<string, unknown>) => captionOption(stored)?.shouldHide?.();
+  assert.equal(hidden({ design: "poster" }), false);
+  assert.equal(hidden({ design: "poster", pictureSource: "properties-only" }), false);
+  assert.equal(hidden({ design: "poster", pictureSource: "none" }), true);
+  for (const design of [undefined, "summary", "cover", "row", "odd"]) assert.equal(hidden({ design }), true, String(design));
+
+  const read = (stored: Record<string, unknown>) => basesCardDesign(config(stored), defaultSettings()).posterCaption;
+  assert.equal(read({}), "frosted");
+  assert.equal(read({ design: "poster" }), "frosted");
+  assert.equal(read({ design: "poster", posterCaption: "fade" }), "fade");
+  assert.equal(read({ design: "poster", posterCaption: "odd" }), "frosted");
 });

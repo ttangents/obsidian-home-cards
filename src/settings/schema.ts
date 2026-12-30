@@ -231,6 +231,13 @@ export const WITHOUT_PICTURE_CHOICES = [
   { id: "none", label: "Show no picture" },
 ] as const satisfies readonly Choice[];
 
+export const POSTER_CAPTIONS = [
+  { id: "frosted", label: "Frosted" },
+  { id: "fade", label: "Dark fade" },
+] as const satisfies readonly Choice[];
+
+export type PosterCaption = (typeof POSTER_CAPTIONS)[number]["id"];
+
 /** The section's card design and its adjustments in settings version 4. */
 export interface SectionCardDesign {
   design: (typeof CARD_DESIGNS)[number]["id"];
@@ -244,6 +251,7 @@ export interface SectionCardDesign {
    * tile) or no picture at all.
    */
   withoutPicture: (typeof WITHOUT_PICTURE_CHOICES)[number]["id"];
+  posterCaption: PosterCaption;
   underTitle: string;
   propertiesShown: string[];
   /** Zero keeps the summary hidden. */
@@ -264,6 +272,7 @@ export function defaultPicturesCard(): SectionCardDesign {
     pictureFit: "crop",
     pictureShape: "wide",
     withoutPicture: "stand-in",
+    posterCaption: "frosted",
     underTitle: "",
     propertiesShown: [],
     summaryLines: 0,

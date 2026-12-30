@@ -281,6 +281,7 @@ export function renderCardPreview(parent: HTMLElement, card: CardItem, opts: Car
   if (card.design) {
     el.dataset.pictureFit = card.design.pictureFit;
     el.dataset.pictureShape = card.design.pictureShape;
+    if (design === "poster") el.dataset.posterCaption = card.design.posterCaption;
     el.style.setProperty("--_hc-dek-lines", String(card.design.summaryLines));
   }
   const copy = el.createDiv({ cls: "hc-design-copy" });

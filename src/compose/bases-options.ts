@@ -16,6 +16,7 @@ import {
   CARD_PICTURE_FITS,
   CARD_PICTURE_SHAPES,
   WITHOUT_PICTURE_CHOICES,
+  POSTER_CAPTIONS,
   isChoice,
   offersStaggeredColumns,
   GRID_LAYOUTS,
@@ -108,6 +109,7 @@ export function basesCardDesign(config: OptionsSource, settings: HomeCardsSettin
     pictureFit: pick(CARD_PICTURE_FITS, config.get("pictureFit"), old.pictureFit),
     pictureShape: pick(CARD_PICTURE_SHAPES, config.get("pictureShape"), old.pictureShape),
     withoutPicture: pick(WITHOUT_PICTURE_CHOICES, config.get("withoutPicture"), old.withoutPicture),
+    posterCaption: pick(POSTER_CAPTIONS, config.get("posterCaption"), old.posterCaption),
   };
 }
 
@@ -129,6 +131,8 @@ export function basesDesignMenu(config: OptionsSource): BasesAllOptions[] {
     { ...layout, shouldHide: () => design() !== null },
     { type: "dropdown", key: "cardLayout", displayName: "Layout", default: "grid",
       options: labels(GRID_LAYOUTS), shouldHide: () => !hasLayoutChoice() },
+    { type: "dropdown", key: "posterCaption", displayName: "Caption style", default: "frosted",
+      options: labels(POSTER_CAPTIONS), shouldHide: () => design() !== "poster" || !showsPicture() },
     { ...picture, shouldHide: () => design() !== null },
     { type: "dropdown", key: "pictureSource", displayName: "Picture", default: "automatic",
       options: labels(PICTURE_SOURCES), shouldHide: () => design() === null || design() === "row" },

@@ -100,7 +100,7 @@ test("a Poster's title stops at two lines and its other lines at one, lighter th
 test("each Poster caption style has its own treatment", () => {
   for (const { id } of POSTER_CAPTIONS) caption(id, ".hc-design-copy");
   const frosted = caption("frosted", ".hc-design-copy");
-  assert.match(frosted.get("background") ?? "", /var\(--background-primary\) 80%, transparent/);
+  assert.match(frosted.get("background") ?? "", /var\(--background-primary\) 84%, transparent/);
   assert.match(frosted.get("backdrop-filter") ?? "", /^blur\(12px\)/);
   assert.equal(frosted.get("-webkit-backdrop-filter"), frosted.get("backdrop-filter"));
   assert.match(frosted.get("border-top") ?? "", /var\(--background-modifier-border\)/);

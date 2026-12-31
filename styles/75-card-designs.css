@@ -95,13 +95,10 @@
   font-weight: var(--font-normal);
 }
 .home-cards[data-view="grid"] .hc-designed[data-poster-caption="frosted"].has-cover .hc-design-copy {
-  background: color-mix(in srgb, var(--background-primary) 80%, transparent);
+  background: color-mix(in srgb, var(--background-primary) 84%, transparent);
   border-top: var(--border-width) solid color-mix(in srgb, var(--background-modifier-border) 70%, transparent);
   -webkit-backdrop-filter: blur(12px) saturate(1.15);
   backdrop-filter: blur(12px) saturate(1.15);
-}
-.theme-dark .home-cards[data-view="grid"] .hc-designed[data-poster-caption="frosted"].has-cover .hc-design-copy {
-  background: color-mix(in srgb, var(--background-primary) 84%, transparent);
 }
 .home-cards[data-view="grid"] .hc-designed[data-poster-caption="frosted"].has-cover :is(.hc-design-reason, .hc-dek) {
   color: var(--text-muted);

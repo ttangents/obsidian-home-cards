@@ -68,6 +68,27 @@ export const RECENT_RELEASES = 5;
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: "1.45.1",
+    date: "2026-12-31",
+    headline: "Poster cards have a new caption style, and long background names no longer run together.",
+    announce: false,
+    new: [
+      "Poster cards have a Caption style. Frosted puts the words on a bar in your theme's colors, and Dark fade puts light text over a gradual darkening. Choose it in a section's editor, in Pictures look, or in the options for a Home cards view in Bases.",
+    ],
+    improved: [
+      "The buttons at the top of a page use your theme's icon color, and sit on a soft backing when the page has a background.",
+      "Opening a picture card's menu no longer searches the whole vault for the notes that use the picture.",
+    ],
+    changed: [
+      "Existing Poster cards now use Frosted. For light text over a darkened picture, set Caption style to Dark fade. A Poster's title stops at two lines, and its other lines at one.",
+      "In Review settings, Show this device's version and Show incoming version put that copy of your settings, as selected JSON, in a box for you to copy. Home Cards no longer copies it for you.",
+    ],
+    fixed: [
+      "Long background names wrap under their own swatch, in the page's Background picker and in settings, instead of running into the next one.",
+      "The preview in Pictures look shows the file name under the title, as a picture card does.",
+    ],
+  },
+  {
     version: "1.45.0",
     date: "2026-12-30",
     headline: "See the pictures behind any page, and search the whole vault from the filter box.",

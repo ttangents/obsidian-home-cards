@@ -71,7 +71,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     version: "1.45.1",
     date: "2026-12-31",
     headline: "Poster cards have a new caption style, and long background names no longer run together.",
-    announce: false,
+    announce: true,
     new: [
       "Poster cards have a Caption style. Frosted puts the words on a bar in your theme's colors, and Dark fade puts light text over a gradual darkening. Choose it in a section's editor, in Pictures look, or in the options for a Home cards view in Bases.",
     ],
